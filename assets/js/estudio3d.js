@@ -39,14 +39,17 @@ const camara = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
 const controles = new OrbitControls(camara, lienzo);
 controles.enableDamping = true;
 controles.dampingFactor = 0.07;
-controles.enablePan = false;
+controles.enablePan = true;
+controles.screenSpacePanning = true;
+controles.panSpeed = 0.9;
 controles.rotateSpeed = 0.55;
 controles.zoomSpeed = 0.7;
 controles.minPolarAngle = 0.35;
 controles.maxPolarAngle = 1.25;
 
 /* ---------------- Luz: día de taller ---------------- */
-escena.add(new THREE.HemisphereLight(0xf1eee8, 0x6f6a63, 0.55));
+const hemi = new THREE.HemisphereLight(0xf1eee8, 0x6f6a63, 0.55);
+escena.add(hemi);
 const sol = new THREE.DirectionalLight(0xffeed6, 3.6);
 sol.position.set(-11, 9.5, 1.2);
 sol.target.position.set(0, 0, -0.6);
@@ -349,6 +352,36 @@ function cables(raiz, grupo, fr = 0.12) {
     grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, c]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
   }
 }
+/* ---------------- Lámparas que se encienden ----------------
+   Cada lámpara guarda sus luces y sus materiales que brillan.
+   Con cualquiera encendida el estudio pasa a noche. */
+const lamparas = [];
+function lampara(nombre, raiz, { luces = [], emisivos = [] } = {}) {
+  const l = { nombre, raiz, luces, emisivos, on: false, k: 0 };
+  raiz.userData.lampara = l;
+  luces.forEach(({ luz }) => { luz.intensity = 0; luz.castShadow = false; });
+  lamparas.push(l);
+  return l;
+}
+// Luz que brilla: material emisivo que va de "apagado" a "encendido"
+function brillo(l, mat, apagado, encendido) { mat.emissiveIntensity = apagado; l.emisivos.push({ mat, apagado, encendido }); }
+function foco(color, max, distancia, angulo = 0.8, penumbra = 0.6) {
+  const luz = new THREE.SpotLight(color, 0, distancia, angulo, penumbra, 2);
+  return { luz, max };
+}
+function bombilla(color, max, distancia) { return { luz: new THREE.PointLight(color, 0, distancia, 2), max }; }
+// Volumen invisible para que una lámpara pequeña sea fácil de clicar
+function zonaClic(padre, r, pos) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial());
+  m.visible = false; m.position.set(...pos); m.userData.ayudaClic = true; padre.add(m); return m;
+}
+function fluorescente(fl, nombre) {
+  const f = foco(0xf3f6ff, 14, 5.5, 1.05, 0.7);
+  f.luz.position.set(0, 0.02, 0); f.luz.target.position.set(0, -2, 0); fl.add(f.luz, f.luz.target);
+  const l = lampara(nombre, fl, { luces: [f] });
+  fl.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if (/opal/i.test(m.name)) brillo(l, m, 0.12, 2.6); }); });
+}
+const golpesSala = [];
 let globo;
 const sala = new Taller("sala");
 escena.add(sala.grupo);
@@ -383,11 +416,15 @@ escena.add(sala.grupo);
   modelo("columna", s, { padre: col, escala: [1, 3.4 / 3.17, 1], alListo: e => hormigonar(e, "#c9c4bc", 1.2) });
   const bloque = s.pieza(caja(0.39, 0.19, 0.19), B, [0.12, 0.095, 0.38], [0, 0, 0], { padre: col, matExtra: { map: texHormigon("#a8a39b"), color: 0xffffff } });
   for (const dx of [-0.12, 0, 0.12]) s.pieza(caja(0.09, 0.192, 0.11), 0x3a3835, [0.12 + dx, 0.095, 0.38], [0, 0, 0], { padre: col, sombra: false });
-  modelo("lampara-ambar", s, { padre: col, pos: [0.12, 0.19, 0.38], rot: [0, -0.6, 0], alListo: e => {
+  const lAmbar = modelo("lampara-ambar", s, { padre: col, pos: [0.12, 0.19, 0.38], rot: [0, -0.6, 0], alListo: e => {
     e.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => /opal/i.test(m.name))) globo = o; });
+    if (globo) brillo(lzAmbar, globo.material, 0.25, 2.4);
   } });
-  const luzGlobo = new THREE.PointLight(0xff8a3a, 2.4, 3.5, 2);
-  luzGlobo.position.set(0.12, 0.45, 0.45); col.add(luzGlobo);
+  const bAmbar = bombilla(0xff8a3a, 4.5, 4.5);
+  bAmbar.luz.position.set(0, 0.2, 0.05); lAmbar.add(bAmbar.luz);
+  zonaClic(lAmbar, 0.2, [0, 0.17, 0]);
+  const lzAmbar = lampara("la lámpara ámbar", lAmbar, { luces: [bAmbar] });
+  golpesSala.push(lAmbar);
   s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(1.07, 0.3, -0.87), V(1.0, 0.6, -0.99), V(1.0, 1.6, -0.99)]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
   // Revistas amarradas contra el muro
   const pila = (x, z, n, giro) => {
@@ -400,12 +437,21 @@ escena.add(sala.grupo);
   pila(1.6, -1.35, 34, 0.1); pila(1.62, -0.9, 14, -0.15); pila(1.92, -1.15, 20, 0.3);
   // Lámparas de papel colgando
   for (const [x, y, z, r] of [[0.2, 2.45, 1.25, 0.27]]) {
-    s.pieza(new THREE.SphereGeometry(r, 32, 20), 0xf7f3ea, [x, y, z], [0, 0, 0], { sombra: false, matExtra: { emissive: 0xfff3df, emissiveIntensity: 0.35, roughness: 1 } });
+    const pap = s.pieza(new THREE.SphereGeometry(r, 32, 20), 0xf7f3ea, [x, y, z], [0, 0, 0], { sombra: false, matExtra: { emissive: 0xfff3df, emissiveIntensity: 0.35, roughness: 1 } });
+    const bp = bombilla(0xffe4bf, 9, 7); bp.luz.position.set(x, y - 0.05, z); s.grupo.add(bp.luz);
+    const lp = lampara("la lámpara de papel", pap, { luces: [bp] }); brillo(lp, pap.material, 0.35, 2.2);
+    golpesSala.push(pap);
     s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(x, y + r, z), V(x, 6, z)]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
   }
   // Alfombra persa granate (modelo)
   const RX = 0.35, RZ = 1.15;
   modelo("alfombra", s, { pos: [RX, 0.002, RZ], escala: 3.3 / 2.822 });
+  // Sofá bouclé junto a la zona de gráfica, mirando hacia la alfombra
+  modelo("sofa-boucle", s, { pos: [-2.75, 0, 3.45], rot: [0, Math.PI / 2, 0] });
+  // Afiches de cine colgados en el ladrillo, más pequeños
+  ["afiche-train-dreams", "afiche-nosferatu", "afiche-once-we-were-us", "afiche-perfect-days"].forEach((a, i) => {
+    modelo(a, s, { pos: [-4.8 + i * 0.47, 1.25, -4.982], escala: 0.68 });
+  });
   // Planta en la esquina, junto a la ventana
   const p = new THREE.Group(); p.position.set(-5.55, 0, -4.55); s.grupo.add(p);
   s.pieza(cil(0.3, 0.24, 0.5, 32), 0x1d1c1b, [0, 0.25, 0], [0, 0, 0], { padre: p });
@@ -431,11 +477,22 @@ let aguja, volante;
   const t = nuevo("confeccion");
   const g = t.grupo; g.position.set(-5.2, 0, -2.85);
   // Máquina industrial con su mesa (modelo Juki.blend)
-  modelo("juki", t, { rot: [0, Math.PI / 2, 0] });
+  const juki = modelo("juki", t, { rot: [0, Math.PI / 2, 0] });
+  // Luz LED integrada bajo el cabezal, junto a la aguja (Blender x,z,−y)
+  {
+    const led = new THREE.Group(); led.position.set(0.02, 0.872, 0.035); juki.add(led);
+    const tira = t.pieza(caja(0.07, 0.012, 0.018), 0x1a1a1a, [0, 0, 0], [0, 0, 0], { padre: led, sombra: false });
+    const diodo = t.pieza(caja(0.055, 0.003, 0.01), 0xffffff, [0, -0.0065, 0], [0, 0, 0], { padre: led, sombra: false, matExtra: { emissive: 0xf4f8ff, emissiveIntensity: 0.05 } });
+    const f = foco(0xf1f5ff, 2.2, 1.4, 0.75, 0.5);
+    f.luz.position.set(0, -0.01, 0); f.luz.target.position.set(-0.01, -0.5, 0); led.add(f.luz, f.luz.target);
+    const lz = lampara("la luz de la máquina", led, { luces: [f] });
+    brillo(lz, diodo.material, 0.05, 6);
+    zonaClic(led, 0.11, [0.06, 0.05, 0]);
+  }
   // Silla de malla frente a la máquina
   modelo("silla-malla", t, { pos: [0.72, 0, 0.12], rot: [0, -Math.PI / 2 + 0.15, 0] });
   // Fluorescente doble colgado sobre la máquina
-  const fl = modelo("fluorescente", t, { pos: [0.1, 2.15, 0], rot: [0, Math.PI / 2, 0], alListo: () => cables(fl, sala.grupo, 0.2) });
+  const fl = modelo("fluorescente", t, { pos: [0.1, 2.15, 0], rot: [0, Math.PI / 2, 0], alListo: () => { cables(fl, sala.grupo, 0.2); fluorescente(fl, "el fluorescente"); } });
   fl.userData.colgante = true;
 }
 
@@ -446,7 +503,7 @@ let aguja, volante;
   const t = nuevo("molderia");
   const g = t.grupo; g.position.set(-2.4, 0, -0.85);
   const mesaCorte = modelo("mesacorte", t);
-  const fl = modelo("fluorescente", t, { pos: [0, 2.2, 0], alListo: () => cables(fl, sala.grupo, 0.2) });
+  const fl = modelo("fluorescente", t, { pos: [0, 2.2, 0], alListo: () => { cables(fl, sala.grupo, 0.2); fluorescente(fl, "el fluorescente"); } });
   fl.userData.colgante = true;
   // Papel de patronaje
   t.pieza(caja(2.25, 0.004, 1.2), B, [0.02, 0.927, 0], [0, 0.015, 0], { sombra: false });
@@ -551,6 +608,7 @@ const prendas = [];
    06 GRÁFICA Y WEB — escritorio
    ===================================================== */
 let pantallaTex, pantallaFotos = [], pantallaI = 0;
+let tabletaTex;
 {
   const t = nuevo("grafica");
   const g = t.grupo; g.position.set(-5.48, 0, 1.55); g.rotation.y = Math.PI / 2;
@@ -588,7 +646,15 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
   // Lámpara de escritorio articulada
   t.pieza(cil(0.08, 0.09, 0.03), N, [0.85, 0.785, -0.28]);
   t.pieza(tubo([[0.85, 0.8, -0.28], [0.8, 1.25, -0.32], [0.55, 1.45, -0.2]], 0.01, 12), N, [0, 0, 0], [0, 0, 0], { trazo: false });
-  t.pieza(cil(0.03, 0.11, 0.14, 20, 1), N, [0.52, 1.39, -0.18], [0.2, 0, 0.5], { casco: true });
+  const pantallaLamp = t.pieza(cil(0.03, 0.11, 0.14, 20, 1), N, [0.52, 1.39, -0.18], [0.2, 0, 0.5], { casco: true });
+  {
+    const ampolleta = t.pieza(new THREE.SphereGeometry(0.035, 16, 10), 0xfff6e8, [0.49, 1.33, -0.17], [0, 0, 0], { sombra: false, matExtra: { emissive: 0xffe2b8 } });
+    const f = foco(0xffe6c4, 7, 3, 0.85, 0.55);
+    f.luz.position.set(0.48, 1.31, -0.16); f.luz.target.position.set(0.2, 0.77, 0.05); g.add(f.luz, f.luz.target);
+    const l = lampara("la lámpara del escritorio", pantallaLamp, { luces: [f] });
+    brillo(l, ampolleta.material, 0.05, 3);
+    ampolleta.userData.lampara = l;
+  }
   // Silla continua cromada
   modelo("silla-continua", t, { pos: [0.05, 0, 0.72], rot: [0, Math.PI + 0.2, 0] });
   // Panel de hormigón contra el muro y repisa con publicaciones
@@ -617,10 +683,18 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
   for (let i = 1; i <= 12; i++) { const a = i / 12 * Math.PI / 2; perfil.push([0.1 + 0.6 - Math.cos(a) * 0.6, 0.62 - Math.sin(a) * 0.6 + 0.005]); }
   for (let i = 1; i <= 8; i++) perfil.push([0.7 + i * 0.16, 0.006]);
   t.pieza(cinta(perfil, -1.55, 1.55, true), B, [0, 0, 0], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, angulo: 50, sombra: false });
-  // Sofá bouclé sobre el papel, como set de la sesión
-  modelo("sofa-boucle", t, { pos: [0.1, 0, 1.3], rot: [0, 0, 0] });
-  // Globo de luz (linterna) apuntando al set
-  modelo("globo-estudio", t, { pos: [-2.0, 0, 2.35], rot: [0, 2.05, 0] });
+  // Banqueta negra sobre el papel
+  t.pieza(cil(0.2, 0.2, 0.45, 28), N, [0.1, 0.225, 1.0], [0, 0, 0], { casco: true });
+  // Globo de luz (linterna) apuntando al set: se enciende
+  const ge = modelo("globo-estudio", t, { pos: [-2.0, 0, 2.35], rot: [0, 2.05, 0], alListo: e => {
+    const b = new THREE.Box3().setFromObject(e), c = e.worldToLocal(b.getCenter(V()));
+    let cabeza = null;
+    e.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => /marfil/i.test(m.name))) cabeza = cabeza || o; });
+    const centro = cabeza ? e.worldToLocal(new THREE.Box3().setFromObject(cabeza).getCenter(V())) : c;
+    const bl = bombilla(0xfff1dc, 10, 6); bl.luz.position.copy(centro); e.add(bl.luz);
+    const l = lampara("el globo de estudio", e, { luces: [bl] });
+    e.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if (/marfil/i.test(m.name)) { m.emissive = new THREE.Color(0xfff4e4); brillo(l, m, 0.0, 1.6); } }); });
+  } });
   // Ventana de luz (softbox)
   const sb = new THREE.Group(); sb.position.set(2.35, 0, 1.75); sb.rotation.y = 1.23; g.add(sb);
   for (let i = 0; i < 3; i++) { const a = i * 2.1; t.pieza(tubo([[0, 0.55, 0], [Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35]], 0.01, 4), N, [0, 0, 0], [0, 0, 0], { padre: sb, trazo: false }); }
@@ -702,6 +776,20 @@ let disco; const platos = [];
     m.rotation.order = "YXZ"; m.rotation.set(Math.PI / 2 - 0.15, 0.2, 0);
   }
   t.pieza(redonda(0.3, 0.7, 0.3, 0.02), 0x1b1b1b, [0.0, 0.35, -1.3]);
+  // Tableta con el reproductor, apoyada en un soporte sobre el parlante
+  {
+    const tb = new THREE.Group(); tb.position.set(0.0, 0.7, -1.3); tb.rotation.y = Math.PI / 2; g.add(tb);
+    t.pieza(caja(0.09, 0.012, 0.07), 0x2a2a2a, [0, 0.006, -0.01], [0, 0, 0], { padre: tb });
+    const cuerpo = new THREE.Group(); cuerpo.position.set(0, 0.105, 0); cuerpo.rotation.x = -0.28; tb.add(cuerpo);
+    t.pieza(redonda(0.27, 0.19, 0.009, 0.012, 2), 0x161616, [0, 0, 0], [0, 0, 0], { padre: cuerpo });
+    const lienzoT = document.createElement("canvas"); lienzoT.width = 540; lienzoT.height = 380;
+    tabletaTex = new THREE.CanvasTexture(lienzoT); tabletaTex.colorSpace = THREE.SRGBColorSpace; tabletaTex.anisotropy = 8;
+    tabletaTex.userData = { ctx: lienzoT.getContext("2d"), w: 540, h: 380 };
+    const pantalla = t.pieza(new THREE.PlaneGeometry(0.252, 0.172), B, [0, 0, 0.0052], [0, 0, 0], { padre: cuerpo, sombra: false, material: new THREE.MeshBasicMaterial({ map: tabletaTex, toneMapped: false }) });
+    pantalla.userData.op0 = 1;
+    tb.userData.reproductor = true;
+    zonaClic(tb, 0.17, [0, 0.11, 0.02]);
+  }
   for (const [yy, r] of [[0.26, 0.09], [0.5, 0.05]]) t.pieza(cil(r, r, 0.01, 28), 0x0e0e0e, [0.155, yy, -1.3], [0, 0, Math.PI / 2], { matExtra: { roughness: 0.3 } });
 }
 
@@ -734,18 +822,18 @@ let disco; const platos = [];
   // Lámpara de arco
   t.pieza(cil(0.18, 0.2, 0.06, 28), CROMO, [0.95, 0.03, -1.3], [0, 0, 0], { casco: true });
   t.pieza(tubo([[0.95, 0.05, -1.3], [1.0, 1.4, -1.15], [0.7, 2.1, -0.65], [0.05, 2.05, -0.2], [-0.25, 1.78, -0.05]], 0.014, 60), CROMO, [0, 0, 0], [0, 0, 0], { trazo: false });
-  t.pieza(new THREE.SphereGeometry(0.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), CROMO, [-0.28, 1.72, -0.05], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, casco: true });
+  const sombrero = t.pieza(new THREE.SphereGeometry(0.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), CROMO, [-0.28, 1.72, -0.05], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, casco: true });
+  {
+    const amp = t.pieza(new THREE.SphereGeometry(0.06, 16, 10), 0xfff6e8, [-0.28, 1.74, -0.05], [0, 0, 0], { sombra: false, matExtra: { emissive: 0xffd9a8 } });
+    const f = foco(0xffdcae, 16, 5, 0.95, 0.6);
+    f.luz.position.set(-0.28, 1.68, -0.05); f.luz.target.position.set(-0.4, 0, 0.1); g.add(f.luz, f.luz.target);
+    const l = lampara("la lámpara de arco", sombrero, { luces: [f] });
+    brillo(l, amp.material, 0.05, 4);
+    amp.userData.lampara = l;
+  }
   // Mesa de aluminio con bandeja frente al sofá
   modelo("mesa-aluminio", t, { pos: [-1.05, 0, 0.05], rot: [0, Math.PI / 2, 0] });
   modelo("bandeja", t, { pos: [-1.0, 0.305, 0.2], rot: [0, 0.3, 0] });
-  // Afiches de cine apoyados en una barra de acero
-  const rielW = V(3.65, 0, 0.35);
-  const riel = new THREE.Group(); riel.position.copy(g.worldToLocal(rielW.clone())); riel.rotation.y = -2.25 - 0.12; g.add(riel);
-  t.pieza(cil(0.012, 0.012, 2.6, 8), N, [0, 0.6, -0.09], [0, 0, Math.PI / 2], { padre: riel });
-  for (const x of [-1.25, 1.25]) { t.pieza(cil(0.012, 0.012, 0.6, 8), N, [x, 0.3, -0.09], [0, 0, 0], { padre: riel }); t.pieza(caja(0.06, 0.01, 0.25), N, [x, 0.005, -0.09], [0, 0, 0], { padre: riel }); }
-  ["afiche-train-dreams", "afiche-nosferatu", "afiche-once-we-were-us", "afiche-perfect-days"].forEach((a, i) => {
-    modelo(a, t, { padre: riel, pos: [-0.93 + i * 0.62, 0, 0.04], rot: [-0.17, (i - 1.5) * 0.03, 0] });
-  });
   // Rollo de película en el piso
   t.pieza(cil(0.17, 0.17, 0.03, 32), N, [-0.85, 0.015, 1.3]);
   for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; t.pieza(cil(0.035, 0.035, 0.032, 12), B, [-0.85 + Math.cos(a) * 0.09, 0.016, 1.3 + Math.sin(a) * 0.09], [0, 0, 0], { trazo: false }); }
@@ -894,17 +982,31 @@ export function vistaGeneral() {
 const rayo = new THREE.Raycaster();
 const puntero = new THREE.Vector2();
 let sobre = null, presion = null;
-const objetosClic = [...talleres.values()].map(t => t.grupo);
-function zonaEn(e) {
+const objetosClic = [...talleres.values()].map(t => t.grupo).concat(golpesSala);
+rayo.params.Line.threshold = 0.01;
+function objetivoEn(e) {
   const r = lienzo.getBoundingClientRect();
   puntero.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   rayo.setFromCamera(puntero, camara);
-  const hit = rayo.intersectObjects(objetosClic, true)[0];
+  const hit = rayo.intersectObjects(objetosClic, true).find(h => !h.object.isLine);
   if (!hit) return null;
-  let o = hit.object;
-  while (o && !o.userData.zona) o = o.parent;
-  return o ? o.userData.zona : null;
+  for (let o = hit.object; o; o = o.parent) {
+    if (o.userData.lampara) return { lampara: o.userData.lampara };
+    if (o.userData.reproductor) return { reproductor: true };
+    if (o.userData.zona) return { zona: o.userData.zona };
+  }
+  return null;
 }
+const zonaEn = e => objetivoEn(e)?.zona || null;
+// Pista que sigue al cursor sobre lámparas y la tableta
+const pista = document.createElement("div"); pista.className = "pista-luz"; pista.hidden = true; document.body.appendChild(pista);
+function mostrarPista(e, o) {
+  const texto = o?.lampara ? `${o.lampara.on ? "Apagar" : "Encender"} ${o.lampara.nombre}` : o?.reproductor ? "Abrir el reproductor" : "";
+  pista.hidden = !texto;
+  if (texto) { pista.textContent = texto; pista.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 16}px)`; }
+}
+export function alternarLampara(l) { l.on = !l.on; }
+export function apagarTodo() { lamparas.forEach(l => { l.on = false; }); }
 function marcarSobre(id) {
   if (sobre === id) return;
   sobre = id;
@@ -912,12 +1014,21 @@ function marcarSobre(id) {
   marcas.forEach((m, k) => m.classList.toggle("encendida", k === id));
   if (!enfocada) for (const [k, t] of talleres) t.objetivoOpacidad = !id || k === id ? 1 : 0.4;
 }
-lienzo.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !transicion) marcarSobre(zonaEn(e)); });
-lienzo.addEventListener("pointerleave", () => marcarSobre(null));
+lienzo.addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse" || transicion || e.buttons) { pista.hidden = true; return; }
+  const o = objetivoEn(e);
+  marcarSobre(o?.zona || null);
+  document.body.classList.toggle("sobre-objeto", !!o);
+  mostrarPista(e, o);
+});
+lienzo.addEventListener("pointerleave", () => { marcarSobre(null); pista.hidden = true; });
 lienzo.addEventListener("pointerdown", e => { presion = { x: e.clientX, y: e.clientY }; });
 lienzo.addEventListener("pointerup", e => {
   if (!presion || Math.hypot(e.clientX - presion.x, e.clientY - presion.y) > 6) return;
-  const id = zonaEn(e);
+  const o = objetivoEn(e);
+  if (o?.lampara) { alternarLampara(o.lampara); mostrarPista(e, o); return; }
+  if (o?.reproductor) { window.dispatchEvent(new CustomEvent("estudio:reproductor")); return; }
+  const id = o?.zona;
   if (id) window.dispatchEvent(new CustomEvent("estudio:abrir", { detail: id }));
   else if (enfocada) window.dispatchEvent(new CustomEvent("estudio:cerrar"));
 });
@@ -961,7 +1072,49 @@ function pintarPantalla() {
   pantallaTex.needsUpdate = true;
 }
 
-/* Chaquetas: giran hacia la cámara y cambian de vista según el ángulo */
+/* Pantalla de la tableta: la canción elegida en el reproductor */
+const pistas = (C.intereses || []).filter(i => i.grupo === "Música" && i.spotify);
+let pistaI = 0, sonando = false;
+const tapas = pistas.map(p => { const i = new Image(); i.src = p.imagen; i.onload = () => pintarTableta(0); return i; });
+function pintarTableta(tt) {
+  if (!tabletaTex || !pistas.length) return;
+  const { ctx: x, w, h } = tabletaTex.userData, p = pistas[pistaI], img = tapas[pistaI];
+  x.fillStyle = "#101010"; x.fillRect(0, 0, w, h);
+  const lado = 250, ox = 30, oy = 46;
+  if (img.complete && img.naturalWidth) {
+    const k = Math.max(lado / img.naturalWidth, lado / img.naturalHeight);
+    x.save(); x.beginPath(); x.rect(ox, oy, lado, lado); x.clip();
+    x.drawImage(img, ox + (lado - img.naturalWidth * k) / 2, oy + (lado - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k); x.restore();
+  } else { x.fillStyle = "#2a2a2a"; x.fillRect(ox, oy, lado, lado); }
+  x.fillStyle = "#8d8d8d"; x.font = "500 15px monospace"; x.fillText(sonando ? "SONANDO EN EL ESTUDIO" : "TOCA PARA ESCUCHAR", 30, 28);
+  x.fillStyle = "#f2f2f2"; x.font = "700 30px Arial, sans-serif";
+  const titulo = p.nombre.length > 16 ? p.nombre.slice(0, 15) + "…" : p.nombre;
+  x.fillText(titulo, 300, 90);
+  x.fillStyle = "#a8a8a8"; x.font = "500 20px Arial, sans-serif"; x.fillText(p.nota.length > 22 ? p.nota.slice(0, 21) + "…" : p.nota, 300, 122);
+  // Ecualizador
+  for (let i = 0; i < 9; i++) {
+    const a = sonando ? 0.25 + 0.75 * Math.abs(Math.sin(tt * (2.2 + i * 0.37) + i * 1.7)) : 0.12;
+    x.fillStyle = "#f2f2f2"; x.fillRect(300 + i * 22, 230 - a * 70, 12, a * 70);
+  }
+  // Barra y controles
+  x.fillStyle = "#3a3a3a"; x.fillRect(300, 256, 210, 4);
+  x.fillStyle = "#f2f2f2"; x.fillRect(300, 256, sonando ? 60 + (tt * 6) % 150 : 0, 4);
+  x.beginPath(); x.arc(405, 316, 26, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "#101010";
+  if (sonando) { x.fillRect(396, 304, 6, 24); x.fillRect(408, 304, 6, 24); }
+  else { x.beginPath(); x.moveTo(398, 302); x.lineTo(418, 316); x.lineTo(398, 330); x.fill(); }
+  x.fillStyle = "#f2f2f2";
+  x.fillText("‹‹", 330, 323); x.fillText("››", 462, 323);
+  x.fillStyle = "#6a6a6a"; x.font = "500 13px monospace"; x.fillText(`${pistaI + 1} / ${pistas.length}`, 30, 330);
+  tabletaTex.needsUpdate = true;
+}
+window.addEventListener("reproductor:pista", e => { pistaI = e.detail.indice; sonando = e.detail.sonando; pintarTableta(reloj.elapsedTime); });
+let ultimaTableta = 0;
+
+/* Noche: con cualquier lámpara encendida baja la luz del día */
+let noche = 0;
+const fondoDia = new THREE.Color(0xeeebe6), fondoNoche = new THREE.Color(0x121317);
+const solDia = new THREE.Color(0xffeed6), solNoche = new THREE.Color(0x7d93c4);
 const _p = new THREE.Vector3();
 
 /* Bucle */
@@ -979,6 +1132,29 @@ function cuadro() {
     if (transicion.t >= 1) { transicion = null; controles.enabled = true; }
   }
   controles.update();
+  // El paneo con Shift no saca la escena del estudio
+  _p.copy(controles.target);
+  controles.target.x = Math.min(5, Math.max(-5.5, controles.target.x));
+  controles.target.z = Math.min(4.5, Math.max(-4.5, controles.target.z));
+  controles.target.y = Math.min(2.2, Math.max(-0.2, controles.target.y));
+  if (!_p.equals(controles.target)) camara.position.add(_p.subVectors(controles.target, _p));
+  // Lámparas y noche
+  const encendidas = lamparas.some(l => l.on);
+  noche += ((encendidas ? 1 : 0) - noche) * Math.min(1, dt * 2.4);
+  for (const l of lamparas) {
+    l.k += ((l.on ? 1 : 0) - l.k) * Math.min(1, dt * 7);
+    const parpadeo = l === lamparas.find(x => x.nombre === "la lámpara ámbar") ? 1 + Math.sin(t * 1.3) * 0.06 : 1;
+    for (const { luz, max } of l.luces) luz.intensity = max * l.k * parpadeo;
+    for (const e of l.emisivos) e.mat.emissiveIntensity = e.apagado + (e.encendido - e.apagado) * l.k * parpadeo;
+  }
+  hemi.intensity = 0.55 * (1 - 0.86 * noche);
+  sol.intensity = 3.6 * (1 - 0.9 * noche);
+  sol.color.lerpColors(solDia, solNoche, noche);
+  relleno.intensity = 0.6 * (1 - 0.9 * noche);
+  escena.environmentIntensity = 0.32 * (1 - 0.78 * noche);
+  escena.background.lerpColors(fondoDia, fondoNoche, noche);
+  document.body.classList.toggle("noche", noche > 0.5);
+  if (sonando && t - ultimaTableta > 0.12) { ultimaTableta = t; pintarTableta(t); }
   // Desplaza el encuadre a la izquierda cuando el panel está abierto
   desplazamiento += (despObjetivo - desplazamiento) * Math.min(1, dt * 5);
   const panel = Math.min(560, innerWidth * 0.42);
@@ -1005,7 +1181,6 @@ function cuadro() {
     prendas.forEach(p => { p.g.rotation.z = Math.sin(t * 1.4 + p.fase) * 0.025 * brisa; });
     if (credencial) credencial.position.y = 0.468 + (sobre === "sobre-mi" ? 0.03 + Math.sin(t * 3) * 0.01 : 0);
   }
-  if (globo) globo.material.emissiveIntensity = 2.0 + Math.sin(t * 1.3) * 0.25;
   // Etiquetas
   const w = innerWidth, h = innerHeight;
   for (const [id, m] of marcas) {
@@ -1023,10 +1198,11 @@ Promise.race([Promise.all(cargadas), new Promise(r => setTimeout(r, 7000))]).the
   calcularAnclas();
   Promise.all(cargadas).then(calcularAnclas);
   pintarPantalla();
+  pintarTableta(0);
   setInterval(() => { if (!document.hidden) { pantallaI++; pintarPantalla(); } }, 3600);
   document.body.classList.add("cargada");
   volar(general.pos, general.mira, 2.2);
   window.dispatchEvent(new CustomEvent("estudio:listo"));
 });
 requestAnimationFrame(cuadro);
-window.estudio = { enfocar, vistaGeneral };
+window.estudio = { enfocar, vistaGeneral, lamparas, apagarTodo };
