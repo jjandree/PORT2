@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/RoomEnvironment.js";
 
 const C = window.CONTENIDO;
 const reducir = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -23,9 +24,14 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.92;
 
 const escena = new THREE.Scene();
-escena.background = new THREE.Color(0xffffff);
+escena.background = new THREE.Color(0xeeebe6);
+const pmrem = new THREE.PMREMGenerator(renderer);
+escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+escena.environmentIntensity = 0.32;
 
 const camara = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
 const controles = new OrbitControls(camara, lienzo);
@@ -37,30 +43,134 @@ controles.zoomSpeed = 0.7;
 controles.minPolarAngle = 0.35;
 controles.maxPolarAngle = 1.25;
 
-/* ---------------- Luz ---------------- */
-escena.add(new THREE.HemisphereLight(0xffffff, 0xe6e6e6, 1.35));
-const sol = new THREE.DirectionalLight(0xffffff, 2.1);
+/* ---------------- Luz: día de taller ---------------- */
+escena.add(new THREE.HemisphereLight(0xf1eee8, 0x6f6a63, 0.55));
+const sol = new THREE.DirectionalLight(0xffeed6, 3.6);
 sol.position.set(-11, 9.5, 1.2);
 sol.target.position.set(0, 0, -0.6);
 sol.castShadow = true;
 sol.shadow.mapSize.set(2048, 2048);
 Object.assign(sol.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 30 });
-sol.shadow.bias = -0.0006;
-sol.shadow.normalBias = 0.02;
-sol.shadow.radius = 3;
+sol.shadow.bias = -0.0005;
+sol.shadow.normalBias = 0.025;
+sol.shadow.radius = 4;
 escena.add(sol, sol.target);
-const relleno = new THREE.DirectionalLight(0xffffff, 0.55);
+const relleno = new THREE.DirectionalLight(0xdfe6ee, 0.6);
 relleno.position.set(8, 6, 9);
 escena.add(relleno);
 
-/* ---------------- Materiales: blanco y negro ---------------- */
-const tonos = new Uint8Array([150, 150, 150, 255, 212, 212, 212, 255, 255, 255, 255, 255]);
-const rampa = new THREE.DataTexture(tonos, 3, 1, THREE.RGBAFormat);
-rampa.minFilter = rampa.magFilter = THREE.NearestFilter;
-rampa.needsUpdate = true;
+/* ---------------- Texturas hechas a mano (canvas) ---------------- */
+const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+function lienzoTex(w, h, dibujar, rep = [1, 1], color = true) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  dibujar(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(...rep);
+  t.anisotropy = 8;
+  return t;
+}
+function manchas(x, w, h, n, tonos, rmin, rmax, alfa) {
+  for (let i = 0; i < n; i++) {
+    const cx = rnd() * w, cy = rnd() * h, r = rmin + rnd() * (rmax - rmin);
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    const t = tonos[Math.floor(rnd() * tonos.length)];
+    g.addColorStop(0, `rgba(${t},${alfa})`); g.addColorStop(1, `rgba(${t},0)`);
+    x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+}
+function grano(x, w, h, n, alfa) {
+  for (let i = 0; i < n; i++) {
+    const v = rnd() < 0.5 ? 0 : 255;
+    x.fillStyle = `rgba(${v},${v},${v},${alfa * rnd()})`;
+    x.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+  }
+}
+const texHormigon = (base = "#a9a49d", rep = [1, 1]) => lienzoTex(1024, 1024, (x, w, h) => {
+  x.fillStyle = base; x.fillRect(0, 0, w, h);
+  manchas(x, w, h, 70, ["90,86,80", "200,196,188", "120,114,106"], 60, 260, 0.22);
+  manchas(x, w, h, 260, ["70,66,60", "220,216,210"], 6, 40, 0.18);
+  grano(x, w, h, 26000, 0.22);
+  x.strokeStyle = "rgba(60,56,52,.35)"; x.lineWidth = 1;
+  for (let i = 0; i < 6; i++) { x.beginPath(); let px = rnd() * w, py = rnd() * h; x.moveTo(px, py); for (let k = 0; k < 9; k++) { px += (rnd() - 0.5) * 70; py += (rnd() - 0.3) * 50; x.lineTo(px, py); } x.stroke(); }
+}, rep);
+const texYeso = rep => lienzoTex(1024, 512, (x, w, h) => {
+  x.fillStyle = "#e7e2da"; x.fillRect(0, 0, w, h);
+  manchas(x, w, h, 40, ["196,186,170", "170,162,150", "238,234,228"], 40, 200, 0.35);
+  manchas(x, w, h, 18, ["150,140,126"], 20, 90, 0.25);
+  grano(x, w, h, 14000, 0.15);
+}, rep);
+const texLadrillo = rep => lienzoTex(1024, 1024, (x, w, h) => {
+  x.fillStyle = "#cfcac2"; x.fillRect(0, 0, w, h);
+  const bh = 32, bw = 96;
+  for (let f = 0; f < h / bh; f++) for (let c = -1; c < w / bw + 1; c++) {
+    const ox = (f % 2) * bw / 2, v = 214 + Math.floor((rnd() - 0.5) * 26);
+    x.fillStyle = `rgb(${v},${v - 4},${v - 10})`;
+    x.fillRect(c * bw + ox + 2, f * bh + 2, bw - 4, bh - 4);
+  }
+  manchas(x, w, h, 50, ["150,140,128", "235,232,226"], 30, 160, 0.3);
+  grano(x, w, h, 18000, 0.16);
+}, rep);
+const texPersa = () => lienzoTex(1024, 760, (x, w, h) => {
+  const fondo = "#45423f", medio = "#6f6b66", claro = "#b9b2a6", oscuro = "#2b2927";
+  x.fillStyle = fondo; x.fillRect(0, 0, w, h);
+  const flor = (cx, cy, r, c1, c2, puntas = 8) => {
+    x.fillStyle = c1; x.beginPath();
+    for (let i = 0; i < puntas * 2; i++) { const a = i / (puntas * 2) * Math.PI * 2, rr = i % 2 ? r * 0.5 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    x.fill(); x.fillStyle = c2; x.beginPath(); x.arc(cx, cy, r * 0.3, 0, Math.PI * 2); x.fill();
+  };
+  // Campo: zarcillos y flores pequeñas
+  x.strokeStyle = medio; x.lineWidth = 2; x.globalAlpha = 0.7;
+  for (let i = 0; i < 160; i++) { const cx = rnd() * w, cy = rnd() * h; x.beginPath(); x.arc(cx, cy, 8 + rnd() * 16, rnd() * 6, rnd() * 6 + 2.5); x.stroke(); }
+  x.globalAlpha = 1;
+  for (let i = 0; i < 420; i++) flor(rnd() * w, rnd() * h, 3 + rnd() * 5, rnd() < 0.55 ? medio : claro, oscuro, 6);
+  // Medallón
+  x.save(); x.translate(w / 2, h / 2);
+  x.fillStyle = oscuro; x.beginPath();
+  for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, r = i % 2 ? 1 : 0.82; x.lineTo(Math.cos(a) * 190 * r, Math.sin(a) * 130 * r); }
+  x.fill();
+  x.fillStyle = medio; x.beginPath(); x.ellipse(0, 0, 120, 82, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = fondo; x.beginPath(); x.ellipse(0, 0, 86, 58, 0, 0, Math.PI * 2); x.fill();
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; flor(Math.cos(a) * 150, Math.sin(a) * 104, 10, claro, oscuro); flor(Math.cos(a) * 62, Math.sin(a) * 42, 7, claro, medio); }
+  flor(0, 0, 22, claro, oscuro, 12);
+  x.restore();
+  // Bordes
+  x.fillStyle = oscuro; x.fillRect(0, 0, w, 70); x.fillRect(0, h - 70, w, 70); x.fillRect(0, 0, 70, h); x.fillRect(w - 70, 0, 70, h);
+  x.strokeStyle = claro; x.lineWidth = 3; x.strokeRect(20, 20, w - 40, h - 40); x.strokeRect(74, 74, w - 148, h - 148);
+  for (let i = 45; i < w - 30; i += 30) { flor(i, 45, 9, medio, claro); flor(i, h - 45, 9, medio, claro); }
+  for (let j = 75; j < h - 60; j += 30) { flor(45, j, 9, medio, claro); flor(w - 45, j, 9, medio, claro); }
+  grano(x, w, h, 40000, 0.3);
+});
+const texMetal = () => lienzoTex(512, 512, (x, w, h) => {
+  x.fillStyle = "#b8bbbd"; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) { const v = 150 + Math.floor(rnd() * 90); x.fillStyle = `rgba(${v},${v},${v + 3},.35)`; x.fillRect(0, rnd() * h, w, 1); }
+  manchas(x, w, h, 12, ["255,255,255"], 60, 200, 0.25);
+});
+const texTela = (base, rep = [3, 3]) => lienzoTex(256, 256, (x, w, h) => {
+  x.fillStyle = base; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(255,255,255,${0.03 + rnd() * 0.03})`; x.fillRect(i, 0, 1, h); x.fillStyle = `rgba(0,0,0,${0.04 + rnd() * 0.04})`; x.fillRect(0, i, w, 1); }
+  grano(x, w, h, 3000, 0.12);
+}, rep);
 
+/* ---------------- Materiales ---------------- */
 const B = 0xffffff, HUESO = 0xf1f1f1, CLARO = 0xdcdcdc, GRIS = 0xa8a8a8, OSCURO = 0x3c3c3c, N = 0x161616;
+const CROMO = 0xd0d0d1, ACRILICO = 0xfafafb, LINO = 0xd9d0bf, TOGO = 0x44423f, CREMA = 0xdcd5c8, TAUPE = 0x6d675f, VERDE = 0x45503d, NARANJA = 0xff7a1a;
 const TINTA = 0x111111;
+const PALETA = {
+  [B]: { color: 0xece8e1, roughness: 0.92 },
+  [HUESO]: { color: 0xe0dbd2, roughness: 0.88 },
+  [CLARO]: { color: 0xc4c0b9, roughness: 0.6, metalness: 0.1 },
+  [GRIS]: { color: 0xa9adb1, roughness: 0.32, metalness: 0.85 },
+  [OSCURO]: { color: 0x3b3a38, roughness: 0.9 },
+  [N]: { color: 0x151515, roughness: 0.55, metalness: 0.15 },
+  [CROMO]: { color: 0xdedfe1, roughness: 0.14, metalness: 1 },
+  [ACRILICO]: { color: 0xf4f6f7, roughness: 0.05, metalness: 0, opacity: 0.2, depthWrite: false },
+  [LINO]: { color: LINO, roughness: 0.95 },
+  [TOGO]: { color: 0xffffff, map: texTela("#4a4844", [5, 5]), roughness: 1 },
+  [VERDE]: { color: VERDE, roughness: 0.75 },
+  [NARANJA]: { color: 0xffb070, emissive: NARANJA, emissiveIntensity: 2.2, roughness: 0.2 }
+};
 
 /* Cada grupo (zona) tiene sus propios materiales para poder desvanecerlo. */
 class Taller {
@@ -69,45 +179,39 @@ class Taller {
     this.grupo = new THREE.Group();
     this.grupo.userData.zona = id;
     this.mats = new Map();
-    this.lineas = new THREE.LineBasicMaterial({ color: TINTA, transparent: true });
-    this.contorno = new THREE.MeshBasicMaterial({ color: TINTA, side: THREE.BackSide, transparent: true });
-    this.contorno.onBeforeCompile = s => {
-      s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normal * 0.011;");
-    };
+    this.lineas = new THREE.LineBasicMaterial({ color: 0x9a968f, transparent: true });
+    this.lineas.userData.op0 = 1;
     this.texturados = [];
   }
   mat(color, extra = {}) {
     const k = color + JSON.stringify(Object.keys(extra));
     if (!extra.map && this.mats.has(k)) return this.mats.get(k);
-    const m = new THREE.MeshToonMaterial({ color, gradientMap: rampa, transparent: true, ...extra });
+    const base = PALETA[color] || { color, roughness: 0.95 };
+    if (extra.map && extra.color === undefined) extra = { ...extra, color: 0xffffff };
+    const m = new THREE.MeshStandardMaterial({ transparent: true, ...base, ...extra });
+    m.userData.op0 = m.opacity;
     if (extra.map) this.texturados.push(m); else this.mats.set(k, m);
     return m;
   }
-  /* Agrega una pieza con trazo de tinta. */
   pieza(geo, color, pos = [0, 0, 0], rot = [0, 0, 0], o = {}) {
     const m = new THREE.Mesh(geo, o.material || this.mat(color, o.matExtra || {}));
     m.position.set(...pos);
     m.rotation.set(...rot);
     if (o.escala) m.scale.set(...o.escala);
-    m.castShadow = o.sombra !== false;
+    m.castShadow = o.sombra !== false && color !== ACRILICO;
     m.receiveShadow = true;
-    if (o.trazo !== false) {
+    if (o.trazo === true || color === ACRILICO) {
       const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, o.angulo || 28), this.lineas);
       l.raycast = () => {};
       m.add(l);
-    }
-    if (o.casco) {
-      const h = new THREE.Mesh(geo, this.contorno);
-      h.raycast = () => {};
-      m.add(h);
     }
     (o.padre || this.grupo).add(m);
     return m;
   }
   opacidad(v) {
-    for (const m of [...this.mats.values(), ...this.texturados]) m.opacity = v;
-    this.lineas.opacity = v;
-    this.contorno.opacity = v;
+    const todos = [...this.mats.values(), ...this.texturados, this.lineas];
+    this.grupo.traverse(o => { if (o.material && !Array.isArray(o.material) && !todos.includes(o.material)) todos.push(o.material); });
+    for (const m of todos) { if (m.userData.op0 === undefined) m.userData.op0 = m.opacity; m.transparent = true; m.opacity = v * m.userData.op0; }
   }
 }
 
@@ -169,65 +273,83 @@ const talleres = new Map();
 const nuevo = id => { const t = new Taller(id); talleres.set(id, t); escena.add(t.grupo); return t; };
 
 /* =====================================================
-   SALA
+   SALA — hormigón, yeso, ladrillo pintado y acero
    ===================================================== */
+let globo;
 const sala = new Taller("sala");
 escena.add(sala.grupo);
 {
   const s = sala;
-  s.pieza(caja(12, 0.25, 10), 0xf6f6f6, [0, -0.125, 0], [0, 0, 0], { sombra: false });
-  // Juntas del piso de hormigón
+  const piso = texHormigon("#9f9a92", [3, 2.5]);
+  s.pieza(caja(12, 0.25, 10), B, [0, -0.125, 0], [0, 0, 0], { sombra: false, matExtra: { map: piso, color: 0xffffff, roughness: 0.62, metalness: 0.05 } });
+  // Juntas de dilatación
   const juntas = [];
-  for (let x = -4.5; x <= 4.5; x += 1.5) juntas.push(x, 0.002, -5, x, 0.002, 5);
-  for (let z = -3.5; z <= 4.5; z += 1.5) juntas.push(-6, 0.002, z, 6, 0.002, z);
+  for (let x = -3; x <= 3; x += 3) juntas.push(x, 0.003, -5, x, 0.003, 5);
+  for (let z = -2; z <= 4; z += 3) juntas.push(-6, 0.003, z, 6, 0.003, z);
   const gj = new THREE.BufferGeometry();
   gj.setAttribute("position", new THREE.Float32BufferAttribute(juntas, 3));
-  s.grupo.add(new THREE.LineSegments(gj, new THREE.LineBasicMaterial({ color: 0xd4d4d4 })));
-  // Muro del fondo
-  s.pieza(caja(12.2, 3.4, 0.2), B, [-0.1, 1.7, -5.1], [0, 0, 0], { sombra: false });
-  s.pieza(caja(12.0, 0.1, 0.03), HUESO, [0, 0.05, -4.985]);
-  // Muro izquierdo con ventanal
+  s.grupo.add(new THREE.LineSegments(gj, new THREE.LineBasicMaterial({ color: 0x8d8880, transparent: true, opacity: 0.6 })));
+  // Muro del fondo: ladrillo pintado de blanco
+  s.pieza(caja(12.2, 3.4, 0.2), B, [-0.1, 1.7, -5.1], [0, 0, 0], { sombra: false, matExtra: { map: texLadrillo([3, 1]), color: 0xffffff, roughness: 0.95 } });
+  // Ducto de ventilación
+  s.pieza(cil(0.2, 0.2, 11.6, 28), GRIS, [-0.1, 3.05, -4.7], [0, 0, Math.PI / 2]);
+  for (let x = -5; x <= 5; x += 1.4) s.pieza(cil(0.205, 0.205, 0.03, 28), CROMO, [x, 3.05, -4.7], [0, 0, Math.PI / 2]);
+  // Muro izquierdo de yeso con ventanal de acero
   const X = -6.1, w0 = -4.3, w1 = -0.1, y0 = 0.8, y1 = 3.1;
-  s.pieza(caja(0.2, y0, 10.2), B, [X, y0 / 2, -0.1], [0, 0, 0], { sombra: false });
-  s.pieza(caja(0.2, 3.4 - y1, 10.2), B, [X, (3.4 + y1) / 2, -0.1], [0, 0, 0], { sombra: false });
-  s.pieza(caja(0.2, y1 - y0, w0 + 5.2), B, [X, (y0 + y1) / 2, (-5.2 + w0) / 2]);
-  s.pieza(caja(0.2, y1 - y0, 5.0 - w1), B, [X, (y0 + y1) / 2, (w1 + 5.0) / 2]);
-  s.pieza(caja(0.03, 0.1, 10.0), HUESO, [-5.985, 0.05, 0]);
-  // Carpintería del ventanal (negra)
-  const vm = 0.035;
-  for (let i = 0; i <= 6; i++) { const z = w0 + (w1 - w0) * i / 6; s.pieza(caja(0.08, y1 - y0, vm), N, [X, (y0 + y1) / 2, z]); }
-  for (const y of [y0, y0 + 0.8, y0 + 1.55, y1]) s.pieza(caja(0.08, vm, w1 - w0), N, [X, y, (w0 + w1) / 2]);
-  s.pieza(caja(0.32, 0.05, w1 - w0 + 0.1), HUESO, [X + 0.12, y0 - 0.02, (w0 + w1) / 2]); // alféizar
-  // Alfombra
-  const RX = 0.35, RZ = 1.15;
-  s.pieza(caja(3.1, 0.02, 2.3), B, [RX, 0.01, RZ], [0, 0, 0], { sombra: false });
-  const marco = (w, d, y) => {
-    const p = [[-w, -d], [w, -d], [w, d], [-w, d], [-w, -d]].map(([a, b]) => V(RX + a, y, RZ + b));
-    s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), s.lineas));
+  const yeso = { map: texYeso([2, 1]), color: 0xffffff };
+  s.pieza(caja(0.2, y0, 10.2), B, [X, y0 / 2, -0.1], [0, 0, 0], { sombra: false, matExtra: yeso });
+  s.pieza(caja(0.2, 3.4 - y1, 10.2), B, [X, (3.4 + y1) / 2, -0.1], [0, 0, 0], { sombra: false, matExtra: yeso });
+  s.pieza(caja(0.2, y1 - y0, w0 + 5.2), B, [X, (y0 + y1) / 2, (-5.2 + w0) / 2], [0, 0, 0], { matExtra: yeso });
+  s.pieza(caja(0.2, y1 - y0, 5.0 - w1), B, [X, (y0 + y1) / 2, (w1 + 5.0) / 2], [0, 0, 0], { matExtra: yeso });
+  const vm = 0.03;
+  for (let i = 0; i <= 8; i++) { const z = w0 + (w1 - w0) * i / 8; s.pieza(caja(0.07, y1 - y0, vm), N, [X, (y0 + y1) / 2, z]); }
+  for (let k = 0; k <= 6; k++) s.pieza(caja(0.07, vm, w1 - w0), N, [X, y0 + (y1 - y0) * k / 6, (w0 + w1) / 2]);
+  s.pieza(caja(0.3, 0.05, w1 - w0 + 0.1), B, [X + 0.12, y0 - 0.02, (w0 + w1) / 2], [0, 0, 0], { matExtra: { map: texHormigon("#bdb8b0"), color: 0xffffff } });
+  // Columna de hormigón con la lámpara de globo sobre un bloque
+  const col = new THREE.Group(); col.position.set(0.95, 0, -1.25); s.grupo.add(col);
+  s.pieza(caja(0.5, 3.4, 0.5), B, [0, 1.7, 0], [0, 0, 0], { padre: col, matExtra: { map: texHormigon("#c9c4bc", [0.5, 2]), color: 0xffffff } });
+  const bloque = s.pieza(caja(0.39, 0.19, 0.19), B, [0.12, 0.095, 0.38], [0, 0, 0], { padre: col, matExtra: { map: texHormigon("#a8a39b"), color: 0xffffff } });
+  for (const dx of [-0.12, 0, 0.12]) s.pieza(caja(0.09, 0.192, 0.11), 0x3a3835, [0.12 + dx, 0.095, 0.38], [0, 0, 0], { padre: col, sombra: false });
+  s.pieza(new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.04, 0.05], [0.06, 0.09], [0.1, 0.12], [0.001, 0.12]].map(([a, b]) => new THREE.Vector2(a, b)), 32), CROMO, [0.12, 0.19, 0.38], [0, 0, 0], { padre: col });
+  globo = s.pieza(new THREE.SphereGeometry(0.13, 32, 20), NARANJA, [0.12, 0.42, 0.38], [0, 0, 0], { padre: col, sombra: false });
+  const luzGlobo = new THREE.PointLight(0xff8a3a, 2.4, 3.5, 2);
+  luzGlobo.position.set(0.12, 0.45, 0.45); col.add(luzGlobo);
+  s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(1.07, 0.3, -0.87), V(1.0, 0.6, -0.99), V(1.0, 1.6, -0.99)]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
+  // Revistas amarradas contra el muro
+  const pila = (x, z, n, giro) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = giro; s.grupo.add(g);
+    for (let i = 0; i < n; i++) s.pieza(caja(0.24, 0.012, 0.32), i % 5 ? 0x2f2f30 : 0x5c5c5d, [(rnd() - 0.5) * 0.015, 0.006 + i * 0.012, (rnd() - 0.5) * 0.015], [0, (rnd() - 0.5) * 0.06, 0], { padre: g, sombra: i === n - 1 });
+    const h = n * 0.012;
+    s.pieza(caja(0.004, h + 0.004, 0.33), 0xb59e78, [0, h / 2, 0], [0, 0, 0], { padre: g, sombra: false });
+    s.pieza(caja(0.25, h + 0.004, 0.004), 0xb59e78, [0, h / 2, 0.06], [0, 0, 0], { padre: g, sombra: false });
   };
-  marco(1.42, 1.02, 0.022); marco(1.32, 0.92, 0.022);
-  marco(0.9, 0.5, 0.022);
-  for (let i = 0; i < 26; i++) { // flecos
-    const z = RZ - 1.05 + i * 0.084;
-    for (const x of [RX - 1.55, RX + 1.55]) {
-      const d = x < 0 ? -0.09 : 0.09;
-      s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(x, 0.005, z), V(x + d, 0.005, z)]), s.lineas));
-    }
+  pila(1.6, -1.35, 34, 0.1); pila(1.62, -0.9, 14, -0.15); pila(1.92, -1.15, 20, 0.3);
+  // Lámparas de papel colgando
+  for (const [x, y, z, r] of [[-2.1, 2.85, -0.6, 0.3], [0.2, 2.45, 1.25, 0.27]]) {
+    s.pieza(new THREE.SphereGeometry(r, 32, 20), 0xf7f3ea, [x, y, z], [0, 0, 0], { sombra: false, matExtra: { emissive: 0xfff3df, emissiveIntensity: 0.35, roughness: 1 } });
+    s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(x, y + r, z), V(x, 6, z)]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
   }
-  // Planta (monstera) en la esquina, junto a la ventana
+  // Alfombra persa
+  const RX = 0.35, RZ = 1.15;
+  s.pieza(caja(3.3, 0.02, 2.45), B, [RX, 0.011, RZ], [0, 0, 0], { sombra: false, matExtra: { map: texPersa(), color: 0xffffff, roughness: 1 } });
+  for (let i = 0; i < 30; i++) {
+    const z = RZ - 1.18 + i * 0.081;
+    for (const x of [RX - 1.65, RX + 1.65]) s.pieza(caja(0.09, 0.006, 0.012), CREMA, [x + (x < RX ? -0.04 : 0.04), 0.004, z], [0, 0, 0], { sombra: false });
+  }
+  // Planta en la esquina, junto a la ventana
   const p = new THREE.Group(); p.position.set(-5.55, 0, -4.55); s.grupo.add(p);
-  s.pieza(cil(0.26, 0.2, 0.5), B, [0, 0.25, 0], [0, 0, 0], { padre: p, casco: true });
-  s.pieza(cil(0.24, 0.24, 0.02), OSCURO, [0, 0.49, 0], [0, 0, 0], { padre: p, trazo: false });
+  s.pieza(cil(0.3, 0.24, 0.5, 32), 0x1d1c1b, [0, 0.25, 0], [0, 0, 0], { padre: p });
+  s.pieza(cil(0.28, 0.28, 0.02), 0x3a2f26, [0, 0.49, 0], [0, 0, 0], { padre: p });
   const hoja = new THREE.Shape();
   hoja.moveTo(0, 0); hoja.bezierCurveTo(0.22, 0.05, 0.3, 0.32, 0, 0.5); hoja.bezierCurveTo(-0.3, 0.32, -0.22, 0.05, 0, 0);
   const gh = new THREE.ShapeGeometry(hoja, 10);
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * Math.PI * 2 + 0.3, alto = 0.75 + (i % 3) * 0.28, r = 0.22 + (i % 2) * 0.12;
-    s.pieza(tubo([[0, 0.48, 0], [Math.cos(a) * r * 0.4, alto * 0.8, Math.sin(a) * r * 0.4], [Math.cos(a) * r, alto, Math.sin(a) * r]], 0.008, 12), OSCURO, [0, 0, 0], [0, 0, 0], { padre: p, trazo: false });
-    const h = s.pieza(gh, B, [Math.cos(a) * r, alto, Math.sin(a) * r], [0, 0, 0], { padre: p, matExtra: { side: THREE.DoubleSide } });
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + 0.3, alto = 0.8 + (i % 3) * 0.3, r = 0.24 + (i % 2) * 0.13;
+    s.pieza(tubo([[0, 0.48, 0], [Math.cos(a) * r * 0.4, alto * 0.8, Math.sin(a) * r * 0.4], [Math.cos(a) * r, alto, Math.sin(a) * r]], 0.008, 12), 0x4b5a3f, [0, 0, 0], [0, 0, 0], { padre: p });
+    const h = s.pieza(gh, VERDE, [Math.cos(a) * r, alto, Math.sin(a) * r], [0, 0, 0], { padre: p, matExtra: { side: THREE.DoubleSide } });
     h.rotation.order = "YXZ";
     h.rotation.set(-0.9, -a + Math.PI / 2, 0);
-    h.scale.setScalar(0.8 + (i % 3) * 0.15);
+    h.scale.setScalar(0.85 + (i % 3) * 0.15);
   }
 }
 
@@ -286,12 +408,12 @@ let aguja, volante;
 {
   const t = nuevo("molderia");
   const g = t.grupo; g.position.set(-2.4, 0, -0.85);
-  t.pieza(caja(2.5, 0.05, 1.45), B, [0, 0.9, 0]);
+  t.pieza(caja(2.5, 0.05, 1.45), 0xcfc6b6, [0, 0.9, 0], [0, 0, 0], { matExtra: { roughness: 0.7 } });
   for (const [x, z] of [[-1.18, -0.65], [1.18, -0.65], [-1.18, 0.65], [1.18, 0.65]]) t.pieza(caja(0.06, 0.88, 0.06), N, [x, 0.44, z]);
   t.pieza(caja(2.36, 0.025, 1.3), CLARO, [0, 0.24, 0]);
   t.pieza(cil(0.1, 0.1, 2.0), N, [0, 0.35, -0.3], [0, 0, Math.PI / 2], { casco: true });
-  t.pieza(cil(0.09, 0.09, 2.0), B, [0, 0.34, 0.05], [0, 0, Math.PI / 2], { casco: true });
-  t.pieza(cil(0.08, 0.08, 2.0), GRIS, [0, 0.33, 0.37], [0, 0, Math.PI / 2], { casco: true });
+  t.pieza(cil(0.09, 0.09, 2.0), CREMA, [0, 0.34, 0.05], [0, 0, Math.PI / 2]);
+  t.pieza(cil(0.08, 0.08, 2.0), TAUPE, [0, 0.33, 0.37], [0, 0, Math.PI / 2]);
   // Papel de patronaje
   t.pieza(caja(2.25, 0.004, 1.2), B, [0.02, 0.927, 0], [0, 0.015, 0], { sombra: false });
   const plano = (forma, x, z, giro, color = HUESO) => {
@@ -350,11 +472,11 @@ const prendas = [];
   const t = nuevo("colecciones");
   const g = t.grupo; g.position.set(-2.7, 0, -4.45);
   for (const x of [-1.3, 1.3]) {
-    t.pieza(cil(0.022, 0.022, 1.8, 12), GRIS, [x, 0.9, 0]);
-    t.pieza(caja(0.04, 0.04, 0.55), GRIS, [x, 0.06, 0]);
+    t.pieza(cil(0.022, 0.022, 1.8, 12), CROMO, [x, 0.9, 0]);
+    t.pieza(caja(0.04, 0.04, 0.55), CROMO, [x, 0.06, 0]);
     for (const z of [-0.25, 0.25]) t.pieza(cil(0.03, 0.03, 0.025, 12), N, [x, 0.03, z], [Math.PI / 2, 0, 0]);
   }
-  t.pieza(cil(0.018, 0.018, 2.64, 12), GRIS, [0, 1.79, 0], [0, 0, Math.PI / 2]);
+  t.pieza(cil(0.018, 0.018, 2.64, 12), CROMO, [0, 1.79, 0], [0, 0, Math.PI / 2]);
   const prenda = (largo, ancho, cuello) => {
     const s = new THREE.Shape(), a = ancho / 2;
     s.moveTo(-cuello, 0); s.lineTo(-a * 0.82, -0.04); s.lineTo(-a, -0.12); s.lineTo(-a - 0.04, -largo * 0.78);
@@ -366,8 +488,8 @@ const prendas = [];
     return geo;
   };
   const lista = [
-    [0.78, 0.56, N], [0.95, 0.6, N], [0.7, 0.5, B], [1.05, 0.62, N], [0.72, 0.54, OSCURO],
-    [0.9, 0.58, N], [0.68, 0.5, B], [1.0, 0.6, N], [0.8, 0.56, N]
+    [0.78, 0.56, N], [0.95, 0.6, 0x262626], [0.7, 0.5, CREMA], [1.05, 0.62, N], [0.72, 0.54, TAUPE],
+    [0.9, 0.58, N], [0.68, 0.5, 0xebe7df], [1.0, 0.6, 0x1c1c1c], [0.8, 0.56, OSCURO]
   ];
   lista.forEach(([largo, ancho, color], i) => {
     const p = new THREE.Group();
@@ -393,7 +515,7 @@ const prendas = [];
   const torso = new THREE.LatheGeometry(perfil, 40);
   const maniqui = (x, z, giro, tela) => {
     const m = new THREE.Group(); m.position.set(x, 0, z); m.rotation.y = giro; g.add(m);
-    t.pieza(torso, HUESO, [0, 0.92, 0], [0, 0, 0], { padre: m, escala: [1, 1, 0.72], casco: true, angulo: 60 });
+    t.pieza(torso, LINO, [0, 0.92, 0], [0, 0, 0], { padre: m, escala: [1, 1, 0.72] });
     t.pieza(cil(0.035, 0.035, 0.05, 16), N, [0, 1.75, 0], [0, 0, 0], { padre: m });
     t.pieza(cil(0.012, 0.012, 0.92, 8), N, [0, 0.46, 0], [0, 0, 0], { padre: m });
     for (let i = 0; i < 3; i++) {
@@ -509,72 +631,92 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
 }
 
 /* =====================================================
-   07 MÚSICA, LIBROS Y ARTISTAS — consola
+   07 MÚSICA, LIBROS Y ARTISTAS — consola de acrílico
    ===================================================== */
 let disco;
+const cargador = new THREE.TextureLoader();
+function texturaColor(src) {
+  const t = cargador.load(src);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  cargadas.push(new Promise(r => { const i = new Image(); i.onload = r; i.onerror = r; i.src = src; }));
+  return t;
+}
 {
   const t = nuevo("biblioteca");
-  const g = t.grupo; g.position.set(-5.74, 0, 3.85);
-  t.pieza(caja(0.48, 0.5, 1.95), B, [0, 0.33, 0]);
-  for (const z of [-0.65, 0, 0.65]) t.pieza(caja(0.005, 0.42, 0.6), CLARO, [0.245, 0.33, z], [0, 0, 0], { sombra: false });
-  for (const [z, x] of [[-0.9, -0.18], [-0.9, 0.18], [0.9, -0.18], [0.9, 0.18]]) t.pieza(cil(0.015, 0.012, 0.08, 8), N, [x, 0.04, z]);
+  const g = t.grupo; g.position.set(-5.68, 0, 3.85);
+  // Cuerpo de acrílico transparente con un estante
+  t.pieza(caja(0.5, 0.02, 2.0), ACRILICO, [0, 0.57, 0]);
+  t.pieza(caja(0.5, 0.02, 2.0), ACRILICO, [0, 0.22, 0]);
+  for (const z of [-0.99, 0.99]) t.pieza(caja(0.5, 0.56, 0.02), ACRILICO, [0, 0.29, z]);
+  t.pieza(caja(0.02, 0.56, 2.0), ACRILICO, [-0.24, 0.29, 0]);
+  const tapa = (src, pos, rot, lado = 0.31) => {
+    const m = t.mat(N), cara = t.mat(B, { map: texturaColor(src), roughness: 0.7 });
+    const mesh = new THREE.Mesh(caja(lado, 0.006, lado), [m, m, cara, m, m, m]);
+    mesh.position.set(...pos); mesh.rotation.set(...rot);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
   // Tocadiscos
-  t.pieza(redonda(0.4, 0.08, 0.48, 0.01), N, [0, 0.62, -0.6]);
-  t.pieza(cil(0.17, 0.17, 0.02, 40), GRIS, [0, 0.67, -0.64]);
-  disco = t.pieza(cil(0.155, 0.155, 0.008, 40), N, [0, 0.685, -0.64], [0, 0, 0], { trazo: false });
-  t.pieza(cil(0.05, 0.05, 0.002, 24), B, [0, 0.0055, 0], [0, 0, 0], { padre: disco, trazo: false });
-  t.pieza(caja(0.012, 0.012, 0.24), CLARO, [0.14, 0.7, -0.6], [0, 0.35, 0]);
-  t.pieza(cil(0.022, 0.022, 0.03, 12), CLARO, [0.15, 0.68, -0.45]);
+  t.pieza(redonda(0.4, 0.08, 0.46, 0.012), 0x2b2b2b, [0, 0.62, -0.68]);
+  t.pieza(cil(0.17, 0.17, 0.02, 48), CROMO, [0, 0.67, -0.72]);
+  disco = t.pieza(cil(0.155, 0.155, 0.008, 48), N, [0, 0.685, -0.72], [0, 0, 0], { matExtra: { roughness: 0.35 } });
+  t.pieza(cil(0.05, 0.05, 0.002, 24), 0xf0ece4, [0, 0.0055, 0], [0, 0, 0], { padre: disco });
+  t.pieza(caja(0.012, 0.012, 0.24), CROMO, [0.14, 0.7, -0.66], [0, 0.35, 0]);
+  t.pieza(cil(0.022, 0.022, 0.03, 12), CROMO, [0.15, 0.68, -0.52]);
+  t.pieza(redonda(0.42, 0.012, 0.48, 0.006), ACRILICO, [0, 0.74, -0.68], [0, 0, 0]);
   // Audífonos
-  t.pieza(new THREE.TorusGeometry(0.09, 0.012, 8, 24, Math.PI), N, [0, 0.62, -0.05], [-Math.PI / 2, 0, 0.3]);
-  for (const s of [-1, 1]) t.pieza(cil(0.045, 0.045, 0.035, 18), N, [s * 0.09 * Math.cos(0.3), 0.6, -0.05 + s * 0.09 * Math.sin(0.3)], [0, 0, 0], { casco: true });
-  // Libros (lomos con títulos)
-  const titulos = ["MARGIELA", "MY DEAR BOMB", "LA TREGUA", "KAFKA EN LA ORILLA", "RICK OWENS", "WENDERS"];
+  t.pieza(new THREE.TorusGeometry(0.09, 0.012, 8, 24, Math.PI), N, [0, 0.6, -0.2], [-Math.PI / 2, 0, 0.3]);
+  for (const s of [-1, 1]) t.pieza(cil(0.045, 0.045, 0.035, 18), N, [s * 0.09 * Math.cos(0.3), 0.6, -0.2 + s * 0.09 * Math.sin(0.3)]);
+  // Vinilos con sus portadas, abiertos en abanico
+  tapa("estudio/tapa2.jpg", [0.01, 0.584, 0.2], [0, 0.18, 0]);
+  tapa("estudio/tapa1.jpg", [-0.01, 0.59, 0.26], [0, -0.1, 0]);
+  tapa("estudio/tapa0.jpg", [0.02, 0.596, 0.3], [0, 0.06, 0]);
+  // Libros apilados con portadas
+  const libro = (src, y, alto, giro, dx, w = 0.28, l = 0.36) => {
+    const m = t.mat(0xefebe3), cara = t.mat(B, { map: texturaColor(src), roughness: 0.75 });
+    const mesh = new THREE.Mesh(caja(w, alto, l), [m, m, cara, m, m, m]);
+    mesh.position.set(dx, y + alto / 2, 0.74); mesh.rotation.y = giro;
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+    return y + alto;
+  };
   let y = 0.58;
-  titulos.forEach((tt, i) => {
-    const alto = 0.035 + (i % 3) * 0.012, ancho = 0.28 + (i % 2) * 0.05, largo = 0.36 + (i % 3) * 0.04;
-    const tex = texturaTexto((x, w, h) => { x.fillStyle = i % 2 ? "#151515" : "#fafafa"; x.fillRect(0, 0, w, h); x.fillStyle = i % 2 ? "#fafafa" : "#151515"; x.font = "700 34px Arial, sans-serif"; x.textBaseline = "middle"; x.fillText(tt, 16, h / 2 + 2); }, 512, 52);
-    const mats = Array(6).fill(t.mat(i % 2 ? N : B));
-    const lomo = t.mat(B, { map: tex });
-    const geo = caja(ancho, alto, largo);
-    const m = new THREE.Mesh(geo, [lomo, mats[1], mats[2], mats[3], mats[4], mats[5]]);
-    m.position.set(0.02 + (i % 2 ? -0.02 : 0.015), y + alto / 2, 0.5);
-    m.rotation.y = (i % 3 - 1) * 0.06;
-    m.castShadow = m.receiveShadow = true;
-    const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), t.lineas); l.raycast = () => {}; m.add(l);
-    g.add(m);
-    y += alto;
-  });
-  // Cajón de vinilos en el piso
-  t.pieza(caja(0.38, 0.32, 0.4), B, [0.7, 0.16, 0.55], [0, 0.2, 0]);
-  for (let i = 0; i < 9; i++) t.pieza(caja(0.31, 0.31, 0.006), i % 3 ? N : B, [0.7 - Math.sin(0.2) * (i - 4) * 0.035, 0.3, 0.55 - Math.cos(0.2) * (i - 4) * 0.035], [-0.12, 0.2, 0], { trazo: i % 3 === 0 });
-  // Parlantes
-  for (const z of [-1.25]) {
-    t.pieza(redonda(0.3, 0.5, 0.3, 0.02), N, [0.05, 0.25, z]);
-    t.pieza(cil(0.09, 0.09, 0.01, 24), OSCURO, [0.205, 0.3, z], [0, 0, Math.PI / 2]);
-    t.pieza(cil(0.04, 0.04, 0.01, 16), OSCURO, [0.205, 0.44, z], [0, 0, Math.PI / 2]);
+  y = libro("estudio/tapa5.jpg", y, 0.03, 0.04, 0.0, 0.3, 0.4);
+  y = libro("estudio/tapa6.jpg", y, 0.035, -0.05, 0.01, 0.28, 0.38);
+  y = libro("estudio/tapa4.jpg", y, 0.045, 0.03, -0.01, 0.3, 0.38);
+  libro("estudio/tapa3.jpg", y, 0.03, -0.06, 0.02, 0.26, 0.36);
+  // En el estante inferior: más vinilos y libros
+  tapa("estudio/tapa1.jpg", [0.02, 0.235, -0.55], [0, 0.1, 0]);
+  tapa("estudio/tapa0.jpg", [0.0, 0.241, -0.5], [0, -0.12, 0]);
+  for (let i = 0; i < 6; i++) t.pieza(caja(0.26, 0.04, 0.34), i % 2 ? 0x1d1d1d : 0xe2ddd3, [0.0, 0.25 + i * 0.04, 0.45], [0, (i % 3 - 1) * 0.04, 0]);
+  // Cajón de vinilos en el piso y parlante
+  t.pieza(caja(0.38, 0.32, 0.4), 0x2a2725, [0.65, 0.16, 0.6], [0, 0.2, 0]);
+  for (let i = 0; i < 8; i++) {
+    const m = tapa(["estudio/tapa0.jpg", "estudio/tapa1.jpg", "estudio/tapa2.jpg"][i % 3], [0.65 - Math.sin(0.2) * (i - 3.5) * 0.035, 0.31, 0.6 - Math.cos(0.2) * (i - 3.5) * 0.035], [Math.PI / 2 - 0.15, 0.2, 0], 0.3);
+    m.rotation.order = "YXZ"; m.rotation.set(Math.PI / 2 - 0.15, 0.2, 0);
   }
+  t.pieza(redonda(0.3, 0.7, 0.3, 0.02), 0x1b1b1b, [0.0, 0.35, -1.3]);
+  for (const [yy, r] of [[0.26, 0.09], [0.5, 0.05]]) t.pieza(cil(r, r, 0.01, 28), 0x0e0e0e, [0.155, yy, -1.3], [0, 0, Math.PI / 2], { matExtra: { roughness: 0.3 } });
 }
 
 /* =====================================================
-   TODOS LOS PROYECTOS — tablero en la pared
+   TODOS LOS PROYECTOS — plancha de acero con fotos
    ===================================================== */
 {
   const t = nuevo("todos");
   const g = t.grupo; g.position.set(-5.97, 0, 3.85);
-  t.pieza(caja(0.04, 1.25, 2.1), B, [0, 1.85, 0]);
+  t.pieza(caja(0.02, 1.3, 2.15), CROMO, [0, 1.9, 0], [0, 0, 0], { matExtra: { map: texMetal(), color: 0xffffff, roughness: 0.38, metalness: 0.9 } });
   const fotos = C.proyectos.slice(0, 7).map(p => p.portada);
-  const lugar = [[2.12, -0.72], [2.14, -0.24], [2.11, 0.24], [2.13, 0.72], [1.56, -0.48], [1.58, 0.0], [1.55, 0.48]];
+  const lugar = [[2.15, -0.72, 0.34], [2.2, -0.22, 0.3], [2.12, 0.26, 0.38], [2.18, 0.76, 0.3], [1.58, -0.5, 0.42], [1.6, 0.02, 0.34], [1.55, 0.55, 0.38]];
   fotos.forEach((src, i) => {
-    const [y, z] = lugar[i];
-    const r = (i % 2 ? 1 : -1) * 0.05;
-    t.pieza(new THREE.PlaneGeometry(0.36, 0.45), B, [0.03, y, z], [0, Math.PI / 2, r], { material: t.mat(B, { map: texturaGris(src, 288, 360) }), trazo: false, sombra: false });
-    t.pieza(caja(0.004, 0.48, 0.39), B, [0.024, y, z], [r, 0, 0], { sombra: false });
-    t.pieza(new THREE.SphereGeometry(0.014, 10, 8), N, [0.045, y + 0.2, z], [0, 0, 0], { trazo: false });
+    const [y, z, w] = lugar[i];
+    const h = w * 1.28;
+    t.pieza(caja(0.004, h + 0.05, w + 0.04), 0xf4f2ee, [0.014, y - 0.012, z], [0, 0, 0]);
+    t.pieza(new THREE.PlaneGeometry(w, h), B, [0.018, y, z], [0, Math.PI / 2, 0], { material: t.mat(B, { map: texturaGris(src, 300, 384), roughness: 0.6 }), sombra: false });
+    t.pieza(cil(0.012, 0.012, 0.012, 16), 0x3d3d3d, [0.024, y + h / 2 - 0.02, z], [0, 0, Math.PI / 2], { matExtra: { metalness: 0.6, roughness: 0.3 } });
   });
-  // Hilo entre fotos
-  const hilo = lugar.slice(0, 4).map(([y, z]) => V(0.05, y + 0.2, z));
-  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(hilo), t.lineas));
 }
 
 /* =====================================================
@@ -583,17 +725,17 @@ let disco;
 {
   const t = nuevo("cine");
   const g = t.grupo; g.position.set(3.7, 0, 2.3); g.rotation.y = 2.25;
-  t.pieza(redonda(0.95, 0.36, 2.05, 0.16, 5), OSCURO, [0, 0.18, 0], [0, 0, 0], { casco: true, angulo: 50 });
-  for (let i = 0; i < 3; i++) t.pieza(redonda(0.34, 0.2, 2.05, 0.09, 5), OSCURO, [0.33 - i * 0.04, 0.42 + i * 0.16, 0], [0, 0, 0.25], { casco: true, angulo: 50 });
-  for (const z of [-0.95, 0.95]) t.pieza(redonda(0.82, 0.16, 0.2, 0.08, 4), OSCURO, [-0.02, 0.4, z], [0, 0, 0], { casco: true, angulo: 50 });
+  t.pieza(redonda(0.95, 0.36, 2.05, 0.16, 5), TOGO, [0, 0.18, 0], [0, 0, 0], { casco: true, angulo: 50 });
+  for (let i = 0; i < 3; i++) t.pieza(redonda(0.34, 0.2, 2.05, 0.09, 5), TOGO, [0.33 - i * 0.04, 0.42 + i * 0.16, 0], [0, 0, 0.25], { casco: true, angulo: 50 });
+  for (const z of [-0.95, 0.95]) t.pieza(redonda(0.82, 0.16, 0.2, 0.08, 4), TOGO, [-0.02, 0.4, z], [0, 0, 0], { casco: true, angulo: 50 });
   // Manta blanca doblada sobre el asiento
-  t.pieza(redonda(0.5, 0.05, 0.4, 0.02), B, [-0.12, 0.39, 0.55], [0, 0.3, 0]);
+  t.pieza(redonda(0.5, 0.05, 0.4, 0.02), CREMA, [-0.12, 0.39, 0.55], [0, 0.3, 0]);
   // Claqueta
   t.pieza(caja(0.28, 0.012, 0.2), B, [-0.15, 0.375, -0.45], [0, -0.4, 0]);
   // Lámpara de arco
-  t.pieza(cil(0.18, 0.2, 0.06, 28), GRIS, [0.95, 0.03, -1.3], [0, 0, 0], { casco: true });
-  t.pieza(tubo([[0.95, 0.05, -1.3], [1.0, 1.4, -1.15], [0.7, 2.1, -0.65], [0.05, 2.05, -0.2], [-0.25, 1.78, -0.05]], 0.014, 60), GRIS, [0, 0, 0], [0, 0, 0], { trazo: false });
-  t.pieza(new THREE.SphereGeometry(0.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), CLARO, [-0.28, 1.72, -0.05], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, casco: true });
+  t.pieza(cil(0.18, 0.2, 0.06, 28), CROMO, [0.95, 0.03, -1.3], [0, 0, 0], { casco: true });
+  t.pieza(tubo([[0.95, 0.05, -1.3], [1.0, 1.4, -1.15], [0.7, 2.1, -0.65], [0.05, 2.05, -0.2], [-0.25, 1.78, -0.05]], 0.014, 60), CROMO, [0, 0, 0], [0, 0, 0], { trazo: false });
+  t.pieza(new THREE.SphereGeometry(0.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), CROMO, [-0.28, 1.72, -0.05], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, casco: true });
   // Rollo de película en el piso
   t.pieza(cil(0.17, 0.17, 0.03, 32), N, [-0.85, 0.015, 1.3]);
   for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; t.pieza(cil(0.035, 0.035, 0.032, 12), B, [-0.85 + Math.cos(a) * 0.09, 0.016, 1.3 + Math.sin(a) * 0.09], [0, 0, 0], { trazo: false }); }
@@ -606,9 +748,16 @@ let credencial;
 {
   const t = nuevo("sobre-mi");
   const g = t.grupo; g.position.set(0.75, 0, 1.0);
-  t.pieza(cil(0.42, 0.42, 0.045, 48), B, [0, 0.42, 0], [0, 0, 0], { casco: true });
-  t.pieza(cil(0.05, 0.08, 0.4, 16), N, [0, 0.2, 0]);
-  t.pieza(cil(0.22, 0.24, 0.025, 32), N, [0, 0.012, 0]);
+  // Mesa de hormigón con fierros a la vista
+  const hor = { map: texHormigon("#bcb7af"), color: 0xffffff };
+  t.pieza(caja(1.0, 0.09, 0.62), B, [0, 0.355, 0], [0, 0, 0], { matExtra: hor });
+  t.pieza(caja(0.16, 0.31, 0.62), B, [-0.42, 0.155, 0], [0, 0, 0], { matExtra: hor });
+  t.pieza(caja(0.16, 0.31, 0.2), B, [0.42, 0.155, -0.21], [0, 0, 0], { matExtra: hor });
+  t.pieza(caja(0.16, 0.12, 0.2), B, [0.42, 0.06, 0.21], [0, 0, 0], { matExtra: hor });
+  for (const z of [0.12, 0.2, 0.28]) t.pieza(cil(0.006, 0.006, 0.19, 6), 0x4a3b30, [0.42, 0.215, z], [0, 0, 0], { matExtra: { metalness: 0.6, roughness: 0.6 } });
+  // Libros y revistas sobre la mesa
+  for (let i = 0; i < 3; i++) t.pieza(caja(0.26, 0.022, 0.33), i === 2 ? 0x2b2b2b : 0xe6e1d8, [0.25, 0.411 + i * 0.022, 0.08], [0, 0.12 - i * 0.04, 0]);
+  t.pieza(caja(0.22, 0.008, 0.29), 0x1c1c1c, [-0.3, 0.404, -0.12], [0, -0.3, 0]);
   const silueta = new Image(); silueta.src = C.sobreMi.foto;
   const tex = texturaTexto((x, w, h) => {
     x.fillStyle = "#fbfbfb"; x.fillRect(0, 0, w, h);
@@ -618,10 +767,10 @@ let credencial;
     x.fillText("DISEÑADOR DE VESTUARIO", 28, 196);
   }, 320, 460);
   silueta.onload = () => { const x = tex.image.getContext("2d"); x.filter = "grayscale(1) brightness(0)"; x.drawImage(silueta, 120, 210, 170, 170 * silueta.height / silueta.width > 210 ? 210 : 170 * silueta.height / silueta.width); tex.needsUpdate = true; };
-  credencial = t.pieza(redonda(0.2, 0.008, 0.29, 0.012, 2), B, [-0.05, 0.45, 0.02], [0, 0.5, 0], { material: [t.mat(B), t.mat(B), t.mat(B, { map: tex }), t.mat(B), t.mat(B), t.mat(B)] });
-  t.pieza(new THREE.TorusGeometry(0.1, 0.004, 6, 30), N, [0.12, 0.447, -0.2], [Math.PI / 2, 0, 0], { trazo: false });
-  t.pieza(cil(0.045, 0.04, 0.09, 20), B, [0.22, 0.49, 0.15], [0, 0, 0], { casco: true });
-  t.pieza(cil(0.04, 0.04, 0.005, 20), OSCURO, [0.22, 0.533, 0.15], [0, 0, 0], { trazo: false });
+  credencial = t.pieza(redonda(0.2, 0.008, 0.29, 0.012, 2), B, [-0.02, 0.408, 0.12], [0, 0.5, 0], { material: [t.mat(B), t.mat(B), t.mat(B, { map: tex }), t.mat(B), t.mat(B), t.mat(B)] });
+  t.pieza(new THREE.TorusGeometry(0.1, 0.004, 6, 30), N, [0.05, 0.404, -0.15], [Math.PI / 2, 0, 0]);
+  t.pieza(cil(0.045, 0.04, 0.09, 20), 0xf2efe9, [0.36, 0.445, -0.2]);
+  t.pieza(cil(0.04, 0.04, 0.005, 20), 0x3a2414, [0.36, 0.488, -0.2]);
 }
 
 /* =====================================================
@@ -634,7 +783,7 @@ const ZONAS = {
   diseno: { vista: [0.8, 0.5, 3.0], alto: 1.4 },
   grafica: { vista: [3.0, 0.9, 0.8], alto: 1.2 },
   direccion: { vista: [0.6, 1.4, 5.6], alto: 1.2 },
-  biblioteca: { vista: [2.8, 1.3, 0.6], alto: 0.9 },
+  biblioteca: { vista: [1.9, 2.4, 0.5], alto: 0.6 },
   todos: { vista: [3.3, 0.15, 0.2], alto: 1.85 },
   cine: { vista: [2.6, 2.0, 2.4], alto: 0.6 },
   "sobre-mi": { vista: [0.9, 1.4, 1.3], alto: 0.5 }
@@ -826,8 +975,9 @@ function cuadro() {
     if (volante && cosiendo) volante.rotation.y += dt * 12;
     const brisa = sobre === "colecciones" || enfocada === "colecciones" ? 1 : 0.25;
     prendas.forEach(p => { p.g.rotation.z = Math.sin(t * 1.4 + p.fase) * 0.025 * brisa; });
-    if (credencial) credencial.position.y = 0.45 + (sobre === "sobre-mi" ? 0.03 + Math.sin(t * 3) * 0.01 : 0);
+    if (credencial) credencial.position.y = 0.408 + (sobre === "sobre-mi" ? 0.03 + Math.sin(t * 3) * 0.01 : 0);
   }
+  if (globo) globo.material.emissiveIntensity = 2.0 + Math.sin(t * 1.3) * 0.25;
   // Etiquetas
   const w = innerWidth, h = innerHeight;
   for (const [id, m] of marcas) {
