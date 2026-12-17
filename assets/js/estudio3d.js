@@ -235,6 +235,7 @@ function texturaGris(src, w = 512, h = 512, ajuste = "cover") {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const img = new Image();
+  img.crossOrigin = "anonymous";
   const p = new Promise(r => {
     img.onload = () => {
       const s = ajuste === "cover" ? Math.max(w / img.width, h / img.height) : Math.min(w / img.width, h / img.height);
@@ -924,6 +925,7 @@ const reloj = new THREE.Clock();
 let velDisco = 2.4;
 const proyectar = new THREE.Vector3();
 function cuadro() {
+  requestAnimationFrame(cuadro);
   const dt = Math.min(reloj.getDelta(), 0.05), t = reloj.elapsedTime;
   if (transicion) {
     transicion.t += dt / transicion.dur;
@@ -971,7 +973,6 @@ function cuadro() {
     m.classList.toggle("oculta", oculto);
   }
   renderer.render(escena, camara);
-  requestAnimationFrame(cuadro);
 }
 
 Promise.race([Promise.all(cargadas), new Promise(r => setTimeout(r, 7000))]).then(() => {
