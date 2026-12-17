@@ -10,10 +10,11 @@ Portafolio interactivo: un estudio en 3D, en blanco y negro, que se puede girar 
 | Perchero | 04 Colecciones |
 | Set de fotografía | 05 Dirección creativa y video |
 | Escritorio | 06 Gráfica y web |
-| Tocadiscos y libros | 07 Música, libros y artistas |
-| Sillón | 08 Cine |
-| Tablero en la pared | Todos los proyectos |
-| Credencial | Sobre mí y contacto |
+| Sofá, televisor y tocadiscos | 07 Intereses |
+| Plancha de acero con fotos | Todos los proyectos |
+| Credencial (se abre y gira) | Sobre mí y contacto |
+
+Las lámparas se encienden con un clic: el estudio se oscurece y quedan iluminando su rincón.
 
 ## Cómo editar
 

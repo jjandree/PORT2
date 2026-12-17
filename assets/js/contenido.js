@@ -29,6 +29,11 @@ window.CONTENIDO = {
 
   sobreMi: {
     foto: "imagenes/sobre-mi-silueta.png",
+    // Texto del reverso de la credencial
+    credencial: [
+      "Soy diseñador de vestuario chileno y fundador de Victims of Nostalgia. Trabajo desde el primer boceto hasta la moldería, el prototipo y la confección.",
+      "En el cine me fijo en cómo la luz y el color cuentan una historia. Llevo esa mirada a mis prendas, a la dirección de arte y a los videos que edito."
+    ],
     parrafos: [
       "Soy Javier Andree Silva, diseñador de vestuario chileno con una mirada multidisciplinaria y una curiosidad constante por aprender.",
       "Creo en el valor del detalle y en la rigurosidad del proceso creativo, desde la conceptualización de una idea hasta su materialización. Mi trabajo abarca el diseño de vestuario, la dirección creativa, la comunicación visual y la experimentación digital.",
@@ -128,13 +133,10 @@ window.CONTENIDO = {
       ]
     },
     {
-      id: "biblioteca", n: "07", objeto: "Tocadiscos y libros", titulo: "Música, libros y artistas", intereses: "Música"
+      id: "intereses", n: "07", objeto: "Sofá, televisor y tocadiscos", titulo: "Intereses", intereses: true
     },
     {
-      id: "cine", n: "08", objeto: "Sillón", titulo: "Cine", intereses: "Cine"
-    },
-    {
-      id: "todos", n: "", objeto: "Tablero de proyectos", titulo: "Todos los proyectos", indice: true
+      id: "todos", n: "", objeto: "Plancha de acero con fotos", titulo: "Todos los proyectos", indice: true
     }
   ],
 
@@ -275,7 +277,7 @@ window.CONTENIDO = {
   /* ----------------------------------------------------------
      INTERESES
      ---------------------------------------------------------- */
-  interesesTexto: "Me apasiona el cine y todo lo visual. Me gusta observar cómo la luz, el color y las emociones construyen una historia sin decir demasiado. Las películas y los videos musicales me ayudan a pensar en atmósferas, ritmo y composición.",
+  interesesTexto: "Lo que veo, escucho y leo termina en lo que diseño. Me fijo en cómo la luz, el color y el ritmo construyen una atmósfera sin decir demasiado: de ahí salen muchas de mis siluetas, paletas y narrativas.",
   intereses: [
     { grupo: "Cine", nombre: "In the Mood for Love", nota: "Wong Kar Wai", detalle: "Los encuentros se repiten en pasillos estrechos y los cambios de vestido de ella marcan el paso del tiempo.", imagen: "estudio/tapa3.jpg" },
     { grupo: "Cine", nombre: "Nosferatu", nota: "Robert Eggers · 2024", detalle: "Romanticismo oscuro, sombras y una estética gótica cuidada al detalle.", imagen: "imagenes/intereses/cine/nosferatu.jpg" },

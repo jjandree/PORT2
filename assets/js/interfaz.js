@@ -58,31 +58,95 @@
         <p class="enlaces">${k.enlaces.map(e => `<a href="${e.url}" target="_blank" rel="noopener">${esc(e.texto)} ↗</a>`).join("")}</p>
       </div>`;
   }
-  const GRUPOS = ["Cine", "Música", "Libros", "Artistas"];
-  function htmlIntereses(grupo) {
+  const ETIQUETA = { Cine: "Película", "Música": "Música", Libros: "Libro", Artistas: "Referente" };
+  function htmlIntereses() {
+    const orden = ["Cine", "Música", "Libros", "Artistas"];
+    const lista = orden.flatMap(g => C.intereses.filter(i => i.grupo === g));
     return `
-      <p class="panel-sobre">Fuera del taller</p>
+      <p class="panel-sobre">07 — Sofá, televisor y tocadiscos</p>
       <h2 id="panel-titulo">Intereses</h2>
       <p class="panel-intro">${esc(C.interesesTexto)}</p>
-      <div class="pestanas" role="tablist">${GRUPOS.map(g => `<button role="tab" aria-selected="${g === grupo}" data-grupo="${g}">${g}</button>`).join("")}</div>
-      <div class="intereses">${htmlGrupo(grupo)}</div>`;
-  }
-  function htmlGrupo(grupo) {
-    const lista = C.intereses.filter(i => i.grupo === grupo);
-    if (grupo === "Artistas") return `<ol class="artistas">${lista.map(i => `<li><strong>${esc(i.nombre)}</strong><span>${esc(i.nota)}</span></li>`).join("")}</ol>`;
-    return lista.map(i => `
-      <article class="interes${grupo === "Música" ? " interes-disco" : ""}">
-        <span class="interes-tapa">${i.imagen ? `<img src="${i.imagen}" alt="" loading="lazy">` : `<b>${esc(i.nombre)}</b>`}</span>
-        <div><strong>${esc(i.nombre)}</strong><small>${esc(i.nota)}</small><p>${esc(i.detalle)}</p></div>
-      </article>`).join("");
+      <div class="estante">${lista.map(i => `
+        <article class="obra${i.grupo === "Música" ? " obra-disco" : ""}${i.imagen ? "" : " obra-texto"}">
+          <span class="obra-tapa">${i.imagen ? `<img src="${i.imagen}" alt="" loading="lazy">` : `<b>${esc(i.nombre)}</b>`}</span>
+          <small>${ETIQUETA[i.grupo] || i.grupo}</small>
+          <strong>${esc(i.nombre)}</strong>
+          <span>${esc(i.nota)}</span>
+        </article>`).join("")}</div>`;
   }
 
-  function abrir(id, desdeHash) {
+  /* Credencial que se abre y gira */
+  const capaCred = document.createElement("div");
+  capaCred.className = "credencial-capa";
+  capaCred.hidden = true;
+  const s = C.sobreMi;
+  const barras = Array.from({ length: 46 }, (_, i) => `<i style="width:${i % 3 ? 2 : i % 5 ? 3 : 1}px"></i>`).join("");
+  capaCred.innerHTML = `
+    <button class="cred-cerrar" aria-label="Cerrar credencial">Cerrar ×</button>
+    <div class="cred-escena">
+      <div class="cordon"><i></i></div>
+      <div class="tarjeta" tabindex="0" role="img" aria-label="Credencial de Javier Andree. Arrastra o usa las flechas para girarla.">
+        <div class="cara frente">
+          <span class="ojal"></span>
+          <div class="papel">
+            <h3>JAVIER<br>ANDREE</h3>
+            <p class="cargo">${esc(C.titulo.split(" y ")[0]).toUpperCase()}</p>
+            <div class="retrato"><img src="${s.foto}" alt="" draggable="false"></div>
+            <dl><div><dt>Nombre</dt><dd>${esc(C.nombreCompleto)}</dd></div><div><dt>Base</dt><dd>${esc(C.ciudad)}</dd></div></dl>
+            <p class="pie"><span class="barras">${barras}</span><span>001–JA</span></p>
+          </div>
+        </div>
+        <div class="cara dorso">
+          <span class="ojal"></span>
+          <div class="papel">
+            <h3>SOBRE MÍ</h3>
+            <p class="cargo">${esc(C.nombreCompleto).toUpperCase()}</p>
+            ${(s.credencial || s.parrafos.slice(0, 2)).map(p => `<p class="texto">${esc(p)}</p>`).join("")}
+            <p class="pie"><span class="barras">${barras}</span><span>001–JA</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cred-acciones"><button class="cred-girar">Girar ↻</button><button class="cred-perfil">Perfil completo y contacto ↗</button></div>
+    <p class="cred-ayuda">Arrastra la tarjeta o usa las flechas para girarla.</p>`;
+  document.body.append(capaCred);
+  const tarjeta = $(".tarjeta", capaCred);
+  let giro = 0, inclina = 0, arrastre = null, credAbierta = false;
+  const pintarGiro = (suave) => { tarjeta.style.transition = suave ? "transform .8s cubic-bezier(.2,.8,.2,1)" : "none"; tarjeta.style.transform = `rotateX(${inclina}deg) rotateY(${giro}deg)`; };
+  const asentar = () => { giro = Math.round(giro / 180) * 180; inclina = 0; pintarGiro(true); };
+  tarjeta.addEventListener("pointerdown", e => { arrastre = { x: e.clientX, y: e.clientY, g: giro }; tarjeta.setPointerCapture(e.pointerId); });
+  tarjeta.addEventListener("pointermove", e => { if (!arrastre) return; giro = arrastre.g + (e.clientX - arrastre.x) * 0.6; inclina = Math.max(-18, Math.min(18, -(e.clientY - arrastre.y) * 0.2)); pintarGiro(false); });
+  tarjeta.addEventListener("pointerup", () => { arrastre = null; asentar(); });
+  tarjeta.addEventListener("keydown", e => { if (e.key === "ArrowRight") { giro += 180; pintarGiro(true); } if (e.key === "ArrowLeft") { giro -= 180; pintarGiro(true); } });
+  $(".cred-girar", capaCred).onclick = () => { giro += 180; pintarGiro(true); };
+  $(".cred-perfil", capaCred).onclick = () => { cerrarCredencial(true); abrir("sobre-mi", false, true); };
+  $(".cred-cerrar", capaCred).onclick = () => cerrarCredencial();
+  capaCred.addEventListener("click", e => { if (e.target === capaCred) cerrarCredencial(); });
+  function abrirCredencial() {
+    credAbierta = true; volverA = document.activeElement;
+    capaCred.hidden = false;
+    requestAnimationFrame(() => capaCred.classList.add("abierta"));
+    giro = -540; inclina = 10; pintarGiro(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => { giro = 0; inclina = 0; pintarGiro(true); }));
+    if (window.estudio) window.estudio.enfocar("sobre-mi", false);
+    history.replaceState(null, "", "#sobre-mi");
+    setTimeout(() => tarjeta.focus({ preventScroll: true }), 300);
+  }
+  function cerrarCredencial(seguir) {
+    if (!credAbierta) return;
+    credAbierta = false;
+    capaCred.classList.remove("abierta");
+    setTimeout(() => { if (!credAbierta) capaCred.hidden = true; }, 400);
+    if (!seguir) { if (window.estudio) window.estudio.vistaGeneral(); history.replaceState(null, "", location.pathname + location.search); }
+  }
+
+  function abrir(id, desdeHash, perfil) {
     const z = C.zonas.find(z => z.id === id);
     let html;
+    if (id === "sobre-mi" && !perfil) { cerrarIndice(); return abrirCredencial(); }
     if (id === "sobre-mi") html = htmlSobreMi();
     else if (z && z.indice) html = htmlTodos();
-    else if (z && z.intereses) html = htmlIntereses(z.intereses);
+    else if (z && z.intereses) html = htmlIntereses();
     else if (z) html = htmlZona(z);
     else return;
     if (!abierta) volverA = document.activeElement;
@@ -110,13 +174,7 @@
   addEventListener("estudio:cerrar", cerrar);
   $(".panel-cerrar").addEventListener("click", cerrar);
   $("#volver-general").addEventListener("click", cerrar);
-  addEventListener("keydown", e => { if (e.key === "Escape") { if (abierta) cerrar(); else cerrarIndice(); } });
-  cuerpo.addEventListener("click", e => {
-    const t = e.target.closest("button[data-grupo]");
-    if (!t) return;
-    cuerpo.querySelectorAll(".pestanas button").forEach(b => b.setAttribute("aria-selected", b === t));
-    $(".intereses", cuerpo).innerHTML = htmlGrupo(t.dataset.grupo);
-  });
+  addEventListener("keydown", e => { if (e.key === "Escape") { if (credAbierta) cerrarCredencial(); else if (abierta) cerrar(); else cerrarIndice(); } });
   document.querySelectorAll("[data-abrir]").forEach(b => b.addEventListener("click", () => abrir(b.dataset.abrir)));
 
   /* Índice */
