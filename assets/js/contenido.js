@@ -138,6 +138,13 @@ window.CONTENIDO = {
     }
   ],
 
+  /* Chaquetas 3D de VON colgadas en la barra (vistas del render 3D de la web de VON) */
+  chaquetas3d: [
+    { nombre: "Dhampir", proyecto: "umbra", vistas: { frente: "imagenes/perchero/von-umbra3d-frente.png", derecha: "imagenes/perchero/von-umbra3d-derecha.png", izquierda: "imagenes/perchero/von-umbra3d-izquierda.png", espalda: "imagenes/perchero/von-umbra3d-espalda.png" } },
+    { nombre: "Bomber", proyecto: "victims-of-nostalgia", vistas: { frente: "imagenes/perchero/von-bomber3d-frente.png", derecha: "imagenes/perchero/von-bomber3d-derecha.png", izquierda: "imagenes/perchero/von-bomber3d-izquierda.png", espalda: "imagenes/perchero/von-bomber3d-espalda.png" } },
+    { nombre: "Drift", proyecto: "victims-of-nostalgia", vistas: { frente: "imagenes/perchero/von-drift3d-frente.png", derecha: "imagenes/perchero/von-drift3d-derecha.png", izquierda: "imagenes/perchero/von-drift3d-izquierda.png", espalda: "imagenes/perchero/von-drift3d-espalda.png" } }
+  ],
+
   /* ----------------------------------------------------------
      PROYECTOS
      ---------------------------------------------------------- */

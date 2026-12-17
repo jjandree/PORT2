@@ -274,6 +274,14 @@ function cinta(perfil, z0, z1, ejeX = false) {
   return g;
 }
 
+const cargador = new THREE.TextureLoader();
+function texturaColor(src) {
+  const t = cargador.load(src);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  cargadas.push(new Promise(r => { const i = new Image(); i.onload = r; i.onerror = r; i.src = src; }));
+  return t;
+}
 const talleres = new Map();
 /* Modelos 3D hechos en Blender (carpeta modelos/) */
 const cargadorGLB = new GLTFLoader();
@@ -479,11 +487,29 @@ let aguja, volante;
    04 COLECCIONES — perchero y barra colgante (modelos)
    ===================================================== */
 const prendas = [];
+const chaquetas = [];
+const ALTO_CHAQUETA = 0.62;
 {
   const t = nuevo("colecciones");
   const g = t.grupo; g.position.set(-2.7, 0, -4.45);
   modelo("perchero", t);
   modelo("barra", t, { pos: [1.6, 2.85 - 1.116 * 1.5, -0.1], escala: 1.5 });
+  // Chaquetas de VON en las perchas de la barra: cada una muestra la vista
+  // de su render 3D (frente, lados o espalda) según desde dónde se mire.
+  const perchasX = [-0.354, -0.051, 0.252];
+  (C.chaquetas3d || []).forEach((c, i) => {
+    const vistas = {};
+    for (const [k, src] of Object.entries(c.vistas)) { const tx = texturaColor(src); vistas[k] = tx; }
+    const mat = new THREE.MeshStandardMaterial({ map: vistas.frente, transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55 });
+    mat.userData.op0 = 1;
+    const plano = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    plano.castShadow = true; plano.receiveShadow = true;
+    plano.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: vistas.frente, alphaTest: 0.45 });
+    const percha = new THREE.Group();
+    percha.position.set(1.6 + 1.5 * perchasX[i], 2.85 - 1.116 * 1.5 + 1.5 * 0.33, -0.1);
+    g.add(percha); percha.add(plano);
+    chaquetas.push({ plano, percha, vistas, vista: "", fase: i * 1.3 });
+  });
 }
 
 /* =====================================================
@@ -623,14 +649,6 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
    07 MÚSICA, LIBROS Y ARTISTAS — consola de acrílico
    ===================================================== */
 let disco; const platos = [];
-const cargador = new THREE.TextureLoader();
-function texturaColor(src) {
-  const t = cargador.load(src);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  cargadas.push(new Promise(r => { const i = new Image(); i.onload = r; i.onerror = r; i.src = src; }));
-  return t;
-}
 {
   const t = nuevo("biblioteca");
   const g = t.grupo; g.position.set(0.5, 0, 2.85); g.rotation.y = -Math.PI / 2;
@@ -920,6 +938,31 @@ function pintarPantalla() {
   pantallaTex.needsUpdate = true;
 }
 
+/* Chaquetas: giran hacia la cámara y cambian de vista según el ángulo */
+const _p = new THREE.Vector3();
+function actualizarChaquetas(t) {
+  for (const c of chaquetas) {
+    c.percha.getWorldPosition(_p);
+    const ang = Math.atan2(camara.position.x - _p.x, camara.position.z - _p.z);
+    let rel = ang - Math.PI / 2;
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    const a = Math.abs(rel);
+    const vista = a < Math.PI / 4 ? "frente" : a > 3 * Math.PI / 4 ? "espalda" : rel < 0 ? "derecha" : "izquierda";
+    if (vista !== c.vista && c.vistas[vista].image) {
+      c.vista = vista;
+      const tx = c.vistas[vista], im = tx.image;
+      c.plano.material.map = tx; c.plano.material.needsUpdate = true;
+      c.plano.customDepthMaterial.map = tx; c.plano.customDepthMaterial.needsUpdate = true;
+      const ancho = ALTO_CHAQUETA * im.width / im.height;
+      c.plano.scale.set(ancho, ALTO_CHAQUETA, 1);
+      c.plano.position.y = -ALTO_CHAQUETA / 2 + 0.02;
+    }
+    // La chaqueta mira hacia la cámara (giro solo en el eje vertical) y se mece
+    c.percha.rotation.y = ang - (c.percha.parent ? c.percha.parent.rotation.y : 0);
+    c.plano.rotation.z = reducir ? 0 : Math.sin(t * 1.2 + c.fase) * 0.015;
+  }
+}
+
 /* Bucle */
 const reloj = new THREE.Clock();
 let velDisco = 2.4;
@@ -972,6 +1015,7 @@ function cuadro() {
     m.style.transform = `translate(${x}px, ${(-proyectar.y * 0.5 + 0.5) * h}px)`;
     m.classList.toggle("oculta", oculto);
   }
+  actualizarChaquetas(t);
   renderer.render(escena, camara);
 }
 
