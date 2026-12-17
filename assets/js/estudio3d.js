@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const C = window.CONTENIDO;
 const reducir = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -272,6 +274,45 @@ function cinta(perfil, z0, z1, ejeX = false) {
 }
 
 const talleres = new Map();
+/* Modelos 3D hechos en Blender (carpeta modelos/) */
+const cargadorGLB = new GLTFLoader();
+cargadorGLB.setMeshoptDecoder(MeshoptDecoder);
+function modelo(archivo, t, { pos = [0, 0, 0], rot = [0, 0, 0], escala = 1, padre, alListo } = {}) {
+  const raiz = new THREE.Group();
+  raiz.position.set(...pos); raiz.rotation.set(...rot); raiz.scale.setScalar(escala);
+  (padre || t.grupo).add(raiz);
+  cargadas.push(new Promise(listo => cargadorGLB.load(`modelos/${archivo}.glb`, gltf => {
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      [].concat(o.material).forEach(m => {
+        if (/acr[ií]lico|cristal/i.test(m.name)) { m.opacity = /acr/i.test(m.name) ? 0.28 : 1; m.roughness = 0.08; }
+        m.transparent = true; m.userData.op0 = m.opacity;
+        if (t.op !== undefined) m.opacity = m.userData.op0 * t.op;
+      });
+    });
+    raiz.add(gltf.scene);
+    if (alListo) alListo(gltf.scene, raiz);
+    listo();
+  }, undefined, () => listo())));
+  return raiz;
+}
+/* Coordenadas de textura proyectadas por caras (para materiales procedurales de Blender) */
+function uvCaja(malla, escala = 1) {
+  const g = malla.geometry, pos = g.attributes.position;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const nor = g.attributes.normal, uv = new Float32Array(pos.count * 2);
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), mat = malla.matrix, nm = new THREE.Matrix3().getNormalMatrix(mat);
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(mat); n.fromBufferAttribute(nor, i).applyMatrix3(nm);
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    const [a, b] = ay >= ax && ay >= az ? [v.x, v.z] : ax >= az ? [v.z, v.y] : [v.x, v.y];
+    uv[i * 2] = a * escala; uv[i * 2 + 1] = b * escala;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+const buscar = (raiz, prueba) => { const r = []; raiz.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => prueba(m.name || ""))) r.push(o); }); return r; };
+
 const nuevo = id => { const t = new Taller(id); talleres.set(id, t); escena.add(t.grupo); return t; };
 
 /* =====================================================
@@ -362,54 +403,8 @@ let aguja, volante;
 {
   const t = nuevo("confeccion");
   const g = t.grupo; g.position.set(-5.2, 0, -2.85);
-  // Mesa industrial: cubierta gris y patas de acero en K
-  t.pieza(redonda(0.6, 0.04, 1.25, 0.01), 0xa7a49f, [0, 0.76, 0], [0, 0, 0], { matExtra: { roughness: 0.6 } });
-  const acero = 0x9fa3a6;
-  for (const z of [-0.52, 0.52]) {
-    for (const s of [-1, 1]) t.pieza(caja(0.05, 0.74, 0.04), acero, [s * 0.18, 0.37, z], [0, 0, s * 0.18], { matExtra: { metalness: 0.7, roughness: 0.4 } });
-    t.pieza(caja(0.56, 0.03, 0.06), acero, [0, 0.015, z], [0, 0, 0], { matExtra: { metalness: 0.7, roughness: 0.4 } });
-    t.pieza(caja(0.42, 0.05, 0.05), acero, [0, 0.72, z], [0, 0, 0], { matExtra: { metalness: 0.7, roughness: 0.4 } });
-  }
-  t.pieza(caja(0.05, 0.05, 1.04), acero, [0, 0.26, 0], [0, 0, 0], { matExtra: { metalness: 0.7, roughness: 0.4 } });
-  // Pedal y varilla
-  t.pieza(caja(0.3, 0.025, 0.26), 0x8f9396, [0.08, 0.06, 0.05], [0, 0, -0.18], { matExtra: { metalness: 0.5, roughness: 0.5 } });
-  t.pieza(caja(0.2, 0.01, 0.18), N, [0.08, 0.077, 0.05], [0, 0, -0.18]);
-  t.pieza(cil(0.006, 0.006, 0.56, 6), CROMO, [0.0, 0.38, -0.18]);
-  // Motor bajo la mesa y cajón
-  t.pieza(redonda(0.2, 0.16, 0.26, 0.02), 0xc9c3b5, [-0.02, 0.62, -0.3], [0, 0, 0], { matExtra: { roughness: 0.5 } });
-  t.pieza(cil(0.07, 0.07, 0.04, 24), 0x7d7a74, [-0.02, 0.62, -0.45], [Math.PI / 2, 0, 0]);
-  t.pieza(redonda(0.4, 0.1, 0.3, 0.01), 0xb8b4ac, [0, 0.69, 0.42]);
-  // Máquina: bancada, columna, brazo, cabezal y volante
-  const m = new THREE.Group(); m.position.set(-0.02, 0.78, 0.02); g.add(m);
-  t.pieza(redonda(0.2, 0.03, 0.5, 0.008), MAQUINA, [0, 0.015, 0], [0, 0, 0], { padre: m });
-  t.pieza(caja(0.08, 0.004, 0.08), CROMO, [0.02, 0.032, 0.2], [0, 0, 0], { padre: m });
-  t.pieza(redonda(0.14, 0.3, 0.14, 0.03), MAQUINA, [-0.01, 0.17, -0.18], [0, 0, 0], { padre: m });
-  t.pieza(redonda(0.12, 0.12, 0.46, 0.035), MAQUINA, [-0.01, 0.31, 0.02], [0, 0, 0], { padre: m });
-  t.pieza(redonda(0.12, 0.25, 0.1, 0.03), MAQUINA, [-0.01, 0.22, 0.22], [0, 0, 0], { padre: m });
-  t.pieza(caja(0.02, 0.06, 0.012), 0x2a5bd7, [0.052, 0.31, 0.02], [0, 0, 0], { padre: m }); // franja azul
-  t.pieza(cil(0.022, 0.022, 0.025, 24), 0xc0bcb2, [0.065, 0.2, -0.16], [0, 0, Math.PI / 2], { padre: m }); // perilla de puntada
-  t.pieza(caja(0.006, 0.04, 0.04), 0xe7c64a, [0.052, 0.24, -0.11], [0, 0, 0], { padre: m }); // etiqueta de seguridad
-  t.pieza(cil(0.012, 0.012, 0.03, 12), CROMO, [0.0, 0.36, 0.26], [0, 0, 0], { padre: m }); // tensor
-  t.pieza(cil(0.007, 0.007, 0.12, 8), CROMO, [0.02, 0.06, 0.24], [0, 0, 0], { padre: m }); // barra de aguja
-  aguja = t.pieza(cil(0.002, 0.002, 0.05, 6), CROMO, [0.02, 0.0, 0.24], [0, 0, 0], { padre: m });
-  t.pieza(caja(0.04, 0.006, 0.03), CROMO, [0.02, 0.036, 0.24], [0, 0, 0], { padre: m }); // prensatelas
-  volante = t.pieza(cil(0.07, 0.07, 0.035, 36), 0xc8c4bb, [-0.01, 0.26, -0.27], [Math.PI / 2, 0, 0], { padre: m });
-  t.pieza(cil(0.03, 0.03, 0.04, 20), 0x7d7a74, [-0.01, 0.26, -0.3], [Math.PI / 2, 0, 0], { padre: m });
-  t.pieza(redonda(0.09, 0.3, 0.05, 0.015), 0xc9c3b5, [-0.01, 0.1, -0.27], [0, 0, 0], { padre: m }); // tapa de correa
-  // Portaconos alto
-  t.pieza(cil(0.012, 0.012, 1.05, 10), 0xece8df, [-0.22, 1.28, -0.5]);
-  t.pieza(cil(0.008, 0.008, 0.42, 8), 0xece8df, [-0.1, 1.79, -0.5], [0, 0, Math.PI / 2]);
-  t.pieza(caja(0.16, 0.01, 0.3), 0xece8df, [-0.2, 0.785, -0.5]);
-  t.pieza(cil(0.03, 0.05, 0.14, 20), 0xf3f0e8, [-0.2, 0.86, -0.57]);
-  t.pieza(cil(0.03, 0.05, 0.14, 20), 0x1f2530, [-0.2, 0.86, -0.43]);
-  // Lámpara de cuello de cisne
-  t.pieza(tubo([[-0.06, 1.12, 0.08], [0.0, 1.3, 0.16], [0.08, 1.22, 0.24], [0.06, 1.05, 0.26]], 0.006, 24), 0x8a8a8a, [0, 0, 0], [0, 0, 0], { matExtra: { metalness: 0.6, roughness: 0.4 } });
-  t.pieza(redonda(0.03, 0.02, 0.09, 0.008), 0xe9e4d6, [0.06, 1.04, 0.26], [0, 0, 0.2]);
-  // Tela negra bajo la aguja
-  t.pieza(redonda(0.34, 0.01, 0.5, 0.004), N, [0.1, 0.795, 0.22], [0, 0.05, 0]);
-  t.pieza(redonda(0.012, 0.36, 0.46, 0.004), N, [0.3, 0.62, 0.2], [0, 0.05, -0.1]);
-  t.pieza(caja(0.16, 0.006, 0.018), CROMO, [0.18, 0.783, -0.35], [0, 0.4, 0]);
-  t.pieza(caja(0.16, 0.006, 0.018), CROMO, [0.18, 0.783, -0.35], [0, -0.1, 0]);
+  // Máquina industrial con su mesa (modelo Juki.blend)
+  modelo("juki", t, { rot: [0, Math.PI / 2, 0] });
   // Taburete
   const tb = new THREE.Group(); tb.position.set(0.68, 0, 0.12); g.add(tb);
   t.pieza(cil(0.17, 0.16, 0.06, 32), N, [0, 0.6, 0], [0, 0, 0], { padre: tb });
@@ -424,12 +419,7 @@ let aguja, volante;
 {
   const t = nuevo("molderia");
   const g = t.grupo; g.position.set(-2.4, 0, -0.85);
-  t.pieza(caja(2.5, 0.05, 1.45), 0xcfc6b6, [0, 0.9, 0], [0, 0, 0], { matExtra: { roughness: 0.7 } });
-  for (const [x, z] of [[-1.18, -0.65], [1.18, -0.65], [-1.18, 0.65], [1.18, 0.65]]) t.pieza(caja(0.06, 0.88, 0.06), N, [x, 0.44, z]);
-  t.pieza(caja(2.36, 0.025, 1.3), CLARO, [0, 0.24, 0]);
-  t.pieza(cil(0.1, 0.1, 2.0), N, [0, 0.35, -0.3], [0, 0, Math.PI / 2], { casco: true });
-  t.pieza(cil(0.09, 0.09, 2.0), CREMA, [0, 0.34, 0.05], [0, 0, Math.PI / 2]);
-  t.pieza(cil(0.08, 0.08, 2.0), TAUPE, [0, 0.33, 0.37], [0, 0, Math.PI / 2]);
+  const mesaCorte = modelo("mesacorte", t);
   // Papel de patronaje
   t.pieza(caja(2.25, 0.004, 1.2), B, [0.02, 0.927, 0], [0, 0.015, 0], { sombra: false });
   const plano = (forma, x, z, giro, color = HUESO) => {
@@ -478,47 +468,21 @@ let aguja, volante;
   t.pieza(cil(0.05, 0.05, 0.02), B, [1.0, 0.93, 0.15]);
   t.pieza(cil(0.045, 0.045, 0.03), N, [-0.95, 0.94, 0.45]);
   for (const [x, z] of [[-0.6, -0.42], [0.1, 0.12], [0.55, -0.5]]) t.pieza(cil(0.035, 0.035, 0.03, 16), OSCURO, [x, 0.945, z]);
+  // Los moldes quedan sobre la cubierta de la mesa de corte
+  const sobre = new THREE.Group(); sobre.position.y = -0.03; sobre.scale.set(0.72, 1, 0.64);
+  [...g.children].filter(c => c !== mesaCorte).forEach(c => sobre.add(c));
+  g.add(sobre);
 }
 
 /* =====================================================
-   04 COLECCIONES — perchero con prendas
+   04 COLECCIONES — perchero y barra colgante (modelos)
    ===================================================== */
 const prendas = [];
 {
   const t = nuevo("colecciones");
   const g = t.grupo; g.position.set(-2.7, 0, -4.45);
-  for (const x of [-1.3, 1.3]) {
-    t.pieza(cil(0.022, 0.022, 1.8, 12), CROMO, [x, 0.9, 0]);
-    t.pieza(caja(0.04, 0.04, 0.55), CROMO, [x, 0.06, 0]);
-    for (const z of [-0.25, 0.25]) t.pieza(cil(0.03, 0.03, 0.025, 12), N, [x, 0.03, z], [Math.PI / 2, 0, 0]);
-  }
-  t.pieza(cil(0.018, 0.018, 2.64, 12), CROMO, [0, 1.79, 0], [0, 0, Math.PI / 2]);
-  const prenda = (largo, ancho, cuello) => {
-    const s = new THREE.Shape(), a = ancho / 2;
-    s.moveTo(-cuello, 0); s.lineTo(-a * 0.82, -0.04); s.lineTo(-a, -0.12); s.lineTo(-a - 0.04, -largo * 0.78);
-    s.lineTo(-a + 0.07, -largo * 0.79); s.lineTo(-a * 0.78, -0.26); s.lineTo(-a * 0.78, -largo); s.lineTo(a * 0.78, -largo);
-    s.lineTo(a * 0.78, -0.26); s.lineTo(a - 0.07, -largo * 0.79); s.lineTo(a + 0.04, -largo * 0.78); s.lineTo(a, -0.12);
-    s.lineTo(a * 0.82, -0.04); s.lineTo(cuello, 0); s.quadraticCurveTo(0, -0.07, -cuello, 0);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2, curveSegments: 6 });
-    geo.translate(0, 0, -0.025);
-    return geo;
-  };
-  const lista = [
-    [0.78, 0.56, N], [0.95, 0.6, 0x262626], [0.7, 0.5, CREMA], [1.05, 0.62, N], [0.72, 0.54, TAUPE],
-    [0.9, 0.58, N], [0.68, 0.5, 0xebe7df], [1.0, 0.6, 0x1c1c1c], [0.8, 0.56, OSCURO]
-  ];
-  lista.forEach(([largo, ancho, color], i) => {
-    const p = new THREE.Group();
-    p.position.set(-1.08 + i * 0.27, 1.79, 0);
-    p.rotation.y = Math.PI / 2 + (i % 2 ? 0.08 : -0.06);
-    g.add(p);
-    t.pieza(new THREE.TorusGeometry(0.03, 0.005, 6, 16, Math.PI * 1.3), GRIS, [0, 0.015, 0], [0, 0, 0.6], { padre: p, trazo: false });
-    t.pieza(cil(0.006, 0.006, ancho * 0.85, 6), GRIS, [0, -0.06, 0], [0, 0, Math.PI / 2], { padre: p, trazo: false });
-    const pr = t.pieza(prenda(largo, ancho, 0.07), color, [0, -0.06, 0], [0, 0, 0], { padre: p, angulo: 35 });
-    prendas.push({ g: p, fase: i * 0.7 });
-    if (color === N && i % 3 === 0) t.pieza(caja(0.012, largo * 0.8, 0.012), GRIS, [0.0, -largo / 2 - 0.08, 0.05], [0, 0, 0], { padre: p, trazo: false }); // cierre
-    pr.userData.prenda = true;
-  });
+  modelo("perchero", t);
+  modelo("barra", t, { pos: [1.6, 2.85 - 1.116 * 1.5, -0.1], escala: 1.5 });
 }
 
 /* =====================================================
@@ -526,7 +490,7 @@ const prendas = [];
    ===================================================== */
 {
   const t = nuevo("diseno");
-  const g = t.grupo; g.position.set(-0.45, 0, -4.4);
+  const g = t.grupo; g.position.set(0.5, 0, -4.35);
   const perfil = [[0.001, 0], [0.16, 0.0], [0.185, 0.1], [0.165, 0.21], [0.13, 0.31], [0.155, 0.43], [0.175, 0.5], [0.165, 0.58], [0.185, 0.64], [0.14, 0.7], [0.06, 0.74], [0.05, 0.8], [0.001, 0.81]].map(([r, y]) => new THREE.Vector2(r, y));
   const torso = new THREE.LatheGeometry(perfil, 40);
   const maniqui = (x, z, giro, tela) => {
@@ -566,20 +530,25 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
     t.pieza(caja(0.04, 0.72, 0.04), N, [x, 0.37, -0.32]); t.pieza(caja(0.04, 0.72, 0.04), N, [x, 0.37, 0.32]);
     t.pieza(caja(0.04, 0.04, 0.68), N, [x, 0.06, 0]);
   }
-  // Monitor
-  t.pieza(caja(0.24, 0.015, 0.16), CLARO, [0, 0.78, -0.18]);
-  t.pieza(caja(0.04, 0.28, 0.02), CLARO, [0, 0.92, -0.25]);
-  t.pieza(redonda(0.86, 0.5, 0.035, 0.012), N, [0, 1.25, -0.22]);
+  // Monitor (modelo iMac.blend) con proyectos en pantalla
   const c = document.createElement("canvas"); c.width = 640; c.height = 372;
   pantallaTex = new THREE.CanvasTexture(c); pantallaTex.colorSpace = THREE.SRGBColorSpace;
   pantallaTex.userData = { ctx: c.getContext("2d"), w: 640, h: 372 };
-  t.pieza(new THREE.PlaneGeometry(0.82, 0.46), B, [0, 1.25, -0.201], [0, 0, 0], { material: new THREE.MeshBasicMaterial({ map: pantallaTex, transparent: true }), trazo: false, sombra: false });
-  t.texturados.push(g.children[g.children.length - 1].material);
-  // Notebook abierto
-  t.pieza(caja(0.42, 0.015, 0.28), CLARO, [-0.62, 0.78, 0.08], [0, 0.35, 0]);
-  const tapa = t.pieza(caja(0.42, 0.28, 0.012), CLARO, [-0.68, 0.92, -0.06], [-0.25, 0.35, 0]);
-  const von = texturaTexto((x, w, h) => { x.fillStyle = "#111"; x.fillRect(0, 0, w, h); x.fillStyle = "#fff"; x.font = "700 90px Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("VON", w / 2, h / 2); }, 256, 170);
-  t.pieza(new THREE.PlaneGeometry(0.38, 0.24), B, [0, 0, 0.007], [0, 0, 0], { padre: tapa, material: t.mat(B, { map: von }), trazo: false, sombra: false });
+  modelo("imac", t, { pos: [0, 0.7725, -0.2], alListo: (escena3d, raiz) => {
+    const panel = buscar(escena3d, n => /panel/i.test(n))[0];
+    if (!panel) return;
+    raiz.updateMatrixWorld(true);
+    const caja3 = new THREE.Box3().setFromObject(panel), inv = raiz.matrixWorld.clone().invert();
+    caja3.applyMatrix4(inv);
+    const tam = caja3.getSize(new THREE.Vector3()), centro = caja3.getCenter(new THREE.Vector3());
+    const mat = new THREE.MeshBasicMaterial({ map: pantallaTex, transparent: true });
+    mat.userData.op0 = 1;
+    const plano = new THREE.Mesh(new THREE.PlaneGeometry(tam.x * 0.97, tam.y * 0.95), mat);
+    plano.position.set(centro.x, centro.y, caja3.max.z + 0.002);
+    raiz.add(plano);
+  } });
+  // Notebook (modelo Notebook.blend)
+  modelo("notebook", t, { pos: [-0.6, 0.7725, 0.06], rot: [0, 0.35, 0] });
   // Teclado, mouse, taza, fotos sueltas
   t.pieza(redonda(0.46, 0.02, 0.15, 0.008), B, [0.05, 0.785, 0.18]);
   t.pieza(redonda(0.06, 0.025, 0.1, 0.012), B, [0.42, 0.785, 0.2]);
@@ -652,7 +621,7 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
 /* =====================================================
    07 MÚSICA, LIBROS Y ARTISTAS — consola de acrílico
    ===================================================== */
-let disco;
+let disco; const platos = [];
 const cargador = new THREE.TextureLoader();
 function texturaColor(src) {
   const t = cargador.load(src);
@@ -664,11 +633,9 @@ function texturaColor(src) {
 {
   const t = nuevo("biblioteca");
   const g = t.grupo; g.position.set(0.5, 0, 2.85); g.rotation.y = -Math.PI / 2;
-  // Cuerpo de acrílico transparente con un estante
-  t.pieza(caja(0.5, 0.02, 2.0), ACRILICO, [0, 0.57, 0]);
-  t.pieza(caja(0.5, 0.02, 2.0), ACRILICO, [0, 0.22, 0]);
-  for (const z of [-0.99, 0.99]) t.pieza(caja(0.5, 0.56, 0.02), ACRILICO, [0, 0.29, z]);
-  t.pieza(caja(0.02, 0.56, 2.0), ACRILICO, [-0.24, 0.29, 0]);
+  // Estantería de acero (modelo Estanteria.blend)
+  modelo("estanteria", t, { rot: [0, Math.PI / 2, 0] });
+  const ARRIBA = 0.693;
   const tapa = (src, pos, rot, lado = 0.31) => {
     const m = t.mat(N), cara = t.mat(B, { map: texturaColor(src), roughness: 0.7 });
     const mesh = new THREE.Mesh(caja(lado, 0.006, lado), [m, m, cara, m, m, m]);
@@ -677,39 +644,33 @@ function texturaColor(src) {
     g.add(mesh);
     return mesh;
   };
-  // Tocadiscos
-  t.pieza(redonda(0.4, 0.08, 0.46, 0.012), 0x2b2b2b, [0, 0.62, -0.68]);
-  t.pieza(cil(0.17, 0.17, 0.02, 48), CROMO, [0, 0.67, -0.72]);
-  disco = t.pieza(cil(0.155, 0.155, 0.008, 48), N, [0, 0.685, -0.72], [0, 0, 0], { matExtra: { roughness: 0.35 } });
-  t.pieza(cil(0.05, 0.05, 0.002, 24), 0xf0ece4, [0, 0.0055, 0], [0, 0, 0], { padre: disco });
-  t.pieza(caja(0.012, 0.012, 0.24), CROMO, [0.14, 0.7, -0.66], [0, 0.35, 0]);
-  t.pieza(cil(0.022, 0.022, 0.03, 12), CROMO, [0.15, 0.68, -0.52]);
-  t.pieza(redonda(0.42, 0.012, 0.48, 0.006), ACRILICO, [0, 0.74, -0.68], [0, 0, 0]);
+  // Tocadiscos (modelo Tocadiscos.blend): el plato gira
+  modelo("tocadiscos", t, { pos: [0, ARRIBA, -0.38], rot: [0, Math.PI / 2, 0], alListo: e => {
+    e.traverse(o => { if (/^Plato/.test(o.name) && o.parent && !/^Plato/.test(o.parent.name)) platos.push(o); });
+  } });
   // Audífonos
-  t.pieza(new THREE.TorusGeometry(0.09, 0.012, 8, 24, Math.PI), N, [0, 0.6, -0.2], [-Math.PI / 2, 0, 0.3]);
-  for (const s of [-1, 1]) t.pieza(cil(0.045, 0.045, 0.035, 18), N, [s * 0.09 * Math.cos(0.3), 0.6, -0.2 + s * 0.09 * Math.sin(0.3)]);
+  t.pieza(new THREE.TorusGeometry(0.09, 0.012, 8, 24, Math.PI), N, [0, ARRIBA + 0.02, -0.02], [-Math.PI / 2, 0, 0.3]);
+  for (const s of [-1, 1]) t.pieza(cil(0.045, 0.045, 0.035, 18), N, [s * 0.09 * Math.cos(0.3), ARRIBA + 0.018, -0.02 + s * 0.09 * Math.sin(0.3)]);
   // Vinilos con sus portadas, abiertos en abanico
-  tapa("estudio/tapa2.jpg", [0.01, 0.584, 0.2], [0, 0.18, 0]);
-  tapa("estudio/tapa1.jpg", [-0.01, 0.59, 0.26], [0, -0.1, 0]);
-  tapa("estudio/tapa0.jpg", [0.02, 0.596, 0.3], [0, 0.06, 0]);
+  tapa("estudio/tapa2.jpg", [0.01, ARRIBA + 0.004, 0.16], [0, 0.18, 0]);
+  tapa("estudio/tapa1.jpg", [-0.01, ARRIBA + 0.01, 0.2], [0, -0.1, 0]);
+  tapa("estudio/tapa0.jpg", [0.02, ARRIBA + 0.016, 0.24], [0, 0.06, 0]);
   // Libros apilados con portadas
   const libro = (src, y, alto, giro, dx, w = 0.28, l = 0.36) => {
     const m = t.mat(0xefebe3), cara = t.mat(B, { map: texturaColor(src), roughness: 0.75 });
     const mesh = new THREE.Mesh(caja(w, alto, l), [m, m, cara, m, m, m]);
-    mesh.position.set(dx, y + alto / 2, 0.74); mesh.rotation.y = giro;
+    mesh.position.set(dx, y + alto / 2, 0.47); mesh.rotation.y = giro;
     mesh.castShadow = mesh.receiveShadow = true;
     g.add(mesh);
     return y + alto;
   };
-  let y = 0.58;
-  y = libro("estudio/tapa5.jpg", y, 0.03, 0.04, 0.0, 0.3, 0.4);
-  y = libro("estudio/tapa6.jpg", y, 0.035, -0.05, 0.01, 0.28, 0.38);
-  y = libro("estudio/tapa4.jpg", y, 0.045, 0.03, -0.01, 0.3, 0.38);
-  libro("estudio/tapa3.jpg", y, 0.03, -0.06, 0.02, 0.26, 0.36);
+  let y = ARRIBA;
+  y = libro("estudio/tapa5.jpg", y, 0.03, 0.04, 0.0, 0.28, 0.32);
+  y = libro("estudio/tapa6.jpg", y, 0.035, -0.05, 0.01, 0.27, 0.31);
+  y = libro("estudio/tapa4.jpg", y, 0.045, 0.03, -0.01, 0.28, 0.31);
+  libro("estudio/tapa3.jpg", y, 0.03, -0.06, 0.02, 0.25, 0.3);
   // En el estante inferior: más vinilos y libros
-  tapa("estudio/tapa1.jpg", [0.02, 0.235, -0.55], [0, 0.1, 0]);
-  tapa("estudio/tapa0.jpg", [0.0, 0.241, -0.5], [0, -0.12, 0]);
-  for (let i = 0; i < 6; i++) t.pieza(caja(0.26, 0.04, 0.34), i % 2 ? 0x1d1d1d : 0xe2ddd3, [0.0, 0.25 + i * 0.04, 0.45], [0, (i % 3 - 1) * 0.04, 0]);
+  for (let i = 0; i < 6; i++) t.pieza(caja(0.26, 0.035, 0.3), i % 2 ? 0x1d1d1d : 0xe2ddd3, [0.0, 0.37 + i * 0.035, 0.4], [0, (i % 3 - 1) * 0.04, 0]);
   // Cajón de vinilos en el piso y parlante
   t.pieza(caja(0.38, 0.32, 0.4), 0x2a2725, [0.65, 0.16, 0.6], [0, 0.2, 0]);
   for (let i = 0; i < 8; i++) {
@@ -744,13 +705,8 @@ function texturaColor(src) {
 {
   const t = nuevo("cine");
   const g = t.grupo; g.position.set(3.7, 0, 2.3); g.rotation.y = 2.25;
-  t.pieza(redonda(0.95, 0.36, 2.05, 0.16, 5), TOGO, [0, 0.18, 0], [0, 0, 0], { casco: true, angulo: 50 });
-  for (let i = 0; i < 3; i++) t.pieza(redonda(0.34, 0.2, 2.05, 0.09, 5), TOGO, [0.33 - i * 0.04, 0.42 + i * 0.16, 0], [0, 0, 0.25], { casco: true, angulo: 50 });
-  for (const z of [-0.95, 0.95]) t.pieza(redonda(0.82, 0.16, 0.2, 0.08, 4), TOGO, [-0.02, 0.4, z], [0, 0, 0], { casco: true, angulo: 50 });
-  // Manta blanca doblada sobre el asiento
-  t.pieza(redonda(0.5, 0.05, 0.4, 0.02), CREMA, [-0.12, 0.39, 0.55], [0, 0.3, 0]);
-  // Claqueta
-  t.pieza(caja(0.28, 0.012, 0.2), B, [-0.15, 0.375, -0.45], [0, -0.4, 0]);
+  // Sofá de cuero negro (modelo Sofa.blend)
+  modelo("sofa", t, { rot: [0, -Math.PI / 2, 0] });
   // Lámpara de arco
   t.pieza(cil(0.18, 0.2, 0.06, 28), CROMO, [0.95, 0.03, -1.3], [0, 0, 0], { casco: true });
   t.pieza(tubo([[0.95, 0.05, -1.3], [1.0, 1.4, -1.15], [0.7, 2.1, -0.65], [0.05, 2.05, -0.2], [-0.25, 1.78, -0.05]], 0.014, 60), CROMO, [0, 0, 0], [0, 0, 0], { trazo: false });
@@ -767,16 +723,18 @@ let credencial;
 {
   const t = nuevo("sobre-mi");
   const g = t.grupo; g.position.set(0.75, 0, 1.0);
-  // Mesa de hormigón con fierros a la vista
-  const hor = { map: texHormigon("#bcb7af"), color: 0xffffff };
-  t.pieza(caja(1.0, 0.09, 0.62), B, [0, 0.355, 0], [0, 0, 0], { matExtra: hor });
-  t.pieza(caja(0.16, 0.31, 0.62), B, [-0.42, 0.155, 0], [0, 0, 0], { matExtra: hor });
-  t.pieza(caja(0.16, 0.31, 0.2), B, [0.42, 0.155, -0.21], [0, 0, 0], { matExtra: hor });
-  t.pieza(caja(0.16, 0.12, 0.2), B, [0.42, 0.06, 0.21], [0, 0, 0], { matExtra: hor });
-  for (const z of [0.12, 0.2, 0.28]) t.pieza(cil(0.006, 0.006, 0.19, 6), 0x4a3b30, [0.42, 0.215, z], [0, 0, 0], { matExtra: { metalness: 0.6, roughness: 0.6 } });
+  // Mesa de hormigón con fierros oxidados (modelo Mesa.blend)
+  const hormigonMesa = texHormigon("#bcb7af");
+  modelo("mesa", t, { alListo: e => {
+    e.updateMatrixWorld(true);
+    buscar(e, n => /hormig/i.test(n)).forEach(m => {
+      uvCaja(m, 1.6);
+      [].concat(m.material).forEach(x => { if (/hormig/i.test(x.name)) { x.map = hormigonMesa; x.color.set(0xffffff); x.roughness = 0.9; x.needsUpdate = true; } });
+    });
+  } });
   // Libros y revistas sobre la mesa
-  for (let i = 0; i < 3; i++) t.pieza(caja(0.26, 0.022, 0.33), i === 2 ? 0x2b2b2b : 0xe6e1d8, [0.25, 0.411 + i * 0.022, 0.08], [0, 0.12 - i * 0.04, 0]);
-  t.pieza(caja(0.22, 0.008, 0.29), 0x1c1c1c, [-0.3, 0.404, -0.12], [0, -0.3, 0]);
+  for (let i = 0; i < 3; i++) t.pieza(caja(0.26, 0.022, 0.33), i === 2 ? 0x2b2b2b : 0xe6e1d8, [0.25, 0.471 + i * 0.022, 0.08], [0, 0.12 - i * 0.04, 0]);
+  t.pieza(caja(0.22, 0.008, 0.29), 0x1c1c1c, [-0.3, 0.464, -0.12], [0, -0.3, 0]);
   const silueta = new Image(); silueta.src = C.sobreMi.foto;
   const tex = texturaTexto((x, w, h) => {
     x.fillStyle = "#fbfbfb"; x.fillRect(0, 0, w, h);
@@ -786,10 +744,10 @@ let credencial;
     x.fillText("DISEÑADOR DE VESTUARIO", 28, 196);
   }, 320, 460);
   silueta.onload = () => { const x = tex.image.getContext("2d"); x.filter = "grayscale(1) brightness(0)"; x.drawImage(silueta, 120, 210, 170, 170 * silueta.height / silueta.width > 210 ? 210 : 170 * silueta.height / silueta.width); tex.needsUpdate = true; };
-  credencial = t.pieza(redonda(0.2, 0.008, 0.29, 0.012, 2), B, [-0.02, 0.408, 0.12], [0, 0.5, 0], { material: [t.mat(B), t.mat(B), t.mat(B, { map: tex }), t.mat(B), t.mat(B), t.mat(B)] });
-  t.pieza(new THREE.TorusGeometry(0.1, 0.004, 6, 30), N, [0.05, 0.404, -0.15], [Math.PI / 2, 0, 0]);
-  t.pieza(cil(0.045, 0.04, 0.09, 20), 0xf2efe9, [0.36, 0.445, -0.2]);
-  t.pieza(cil(0.04, 0.04, 0.005, 20), 0x3a2414, [0.36, 0.488, -0.2]);
+  credencial = t.pieza(redonda(0.2, 0.008, 0.29, 0.012, 2), B, [-0.02, 0.468, 0.12], [0, 0.5, 0], { material: [t.mat(B), t.mat(B), t.mat(B, { map: tex }), t.mat(B), t.mat(B), t.mat(B)] });
+  t.pieza(new THREE.TorusGeometry(0.1, 0.004, 6, 30), N, [0.05, 0.464, -0.15], [Math.PI / 2, 0, 0]);
+  t.pieza(cil(0.045, 0.04, 0.09, 20), 0xf2efe9, [0.36, 0.505, -0.2]);
+  t.pieza(cil(0.04, 0.04, 0.005, 20), 0x3a2414, [0.36, 0.548, -0.2]);
 }
 
 /* =====================================================
@@ -815,6 +773,7 @@ const info = id => {
 
 /* Anclas: centro de cada zona y punto de la etiqueta */
 const anclas = {};
+function calcularAnclas() {
 for (const [id, t] of talleres) {
   const box = new THREE.Box3().setFromObject(t.grupo);
   const centro = box.getCenter(new THREE.Vector3());
@@ -830,6 +789,8 @@ anclas.grafica.etiqueta.set(-5.6, 1.75, 1.55);
 anclas.confeccion.etiqueta.y = 1.65;
 anclas.cine.etiqueta.y = 1.2;
 anclas["sobre-mi"].etiqueta.y = 0.85;
+}
+calcularAnclas();
 
 /* Etiquetas HTML */
 const capa = document.getElementById("marcas");
@@ -960,6 +921,7 @@ function pintarPantalla() {
 
 /* Bucle */
 const reloj = new THREE.Clock();
+let velDisco = 2.4;
 const proyectar = new THREE.Vector3();
 function cuadro() {
   const dt = Math.min(reloj.getDelta(), 0.05), t = reloj.elapsedTime;
@@ -988,13 +950,14 @@ function cuadro() {
   }
   // Animaciones pequeñas
   if (!reducir) {
-    if (disco) disco.rotation.y -= dt * 3.5;
+    velDisco += ((sobre === "biblioteca" || enfocada === "biblioteca" ? 9 : 2.4) - velDisco) * Math.min(1, dt * 3);
+    platos.forEach(p => { p.rotation.y -= dt * velDisco; });
     const cosiendo = sobre === "confeccion" || enfocada === "confeccion";
     if (aguja) aguja.position.y = cosiendo ? Math.sin(t * 28) * 0.018 : 0;
     if (volante && cosiendo) volante.rotation.y += dt * 12;
     const brisa = sobre === "colecciones" || enfocada === "colecciones" ? 1 : 0.25;
     prendas.forEach(p => { p.g.rotation.z = Math.sin(t * 1.4 + p.fase) * 0.025 * brisa; });
-    if (credencial) credencial.position.y = 0.408 + (sobre === "sobre-mi" ? 0.03 + Math.sin(t * 3) * 0.01 : 0);
+    if (credencial) credencial.position.y = 0.468 + (sobre === "sobre-mi" ? 0.03 + Math.sin(t * 3) * 0.01 : 0);
   }
   if (globo) globo.material.emissiveIntensity = 2.0 + Math.sin(t * 1.3) * 0.25;
   // Etiquetas
@@ -1011,7 +974,9 @@ function cuadro() {
   requestAnimationFrame(cuadro);
 }
 
-Promise.race([Promise.all(cargadas), new Promise(r => setTimeout(r, 2500))]).then(() => {
+Promise.race([Promise.all(cargadas), new Promise(r => setTimeout(r, 7000))]).then(() => {
+  calcularAnclas();
+  Promise.all(cargadas).then(calcularAnclas);
   pintarPantalla();
   setInterval(() => { if (!document.hidden) { pantallaI++; pintarPantalla(); } }, 3600);
   document.body.classList.add("cargada");

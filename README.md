@@ -27,3 +27,11 @@ Todo el contenido está en `assets/js/contenido.js`: textos, proyectos, qué pro
 - `vendor/three/` — three.js
 
 Cada zona se puede abrir con un enlace directo, por ejemplo `index.html#molderia` o `index.html#sobre-mi`.
+
+## Modelos 3D
+
+Los muebles y objetos principales vienen de archivos de Blender, convertidos a GLB en `modelos/`:
+máquina industrial y su mesa (`juki.glb`), mesa de corte (`mesacorte.glb`), perchero (`perchero.glb`),
+barra colgante (`barra.glb`), iMac (`imac.glb`), notebook (`notebook.glb`), estantería (`estanteria.glb`),
+tocadiscos (`tocadiscos.glb`), sofá (`sofa.glb`) y mesa de hormigón (`mesa.glb`).
+Están comprimidos con meshopt; el resto del estudio se arma con código en `assets/js/estudio3d.js`.
