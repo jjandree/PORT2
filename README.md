@@ -32,6 +32,9 @@ Cada zona se puede abrir con un enlace directo, por ejemplo `index.html#molderia
 
 Los muebles y objetos principales vienen de archivos de Blender, convertidos a GLB en `modelos/`:
 máquina industrial y su mesa (`juki.glb`), mesa de corte (`mesacorte.glb`), perchero (`perchero.glb`),
-barra colgante (`barra.glb`), iMac (`imac.glb`), notebook (`notebook.glb`), estantería (`estanteria.glb`),
-tocadiscos (`tocadiscos.glb`), sofá (`sofa.glb`) y mesa de hormigón (`mesa.glb`).
+iMac (`imac.glb`), notebook (`notebook.glb`), estantería (`estanteria.glb`), tocadiscos (`tocadiscos.glb`),
+sofá (`sofa.glb`) y mesa de hormigón (`mesa.glb`). De la Biblioteca de objetos vienen la columna hongo,
+la ventana de fábrica, la alfombra granate, la lámpara ámbar, la canalización roja, los fluorescentes,
+el panel de hormigón, la repisa de publicaciones, el perchero textil, las sillas, la mesa de aluminio,
+la bandeja, el sofá bouclé, el globo de estudio, los LPs y los afiches de cine y música.
 Están comprimidos con meshopt; el resto del estudio se arma con código en `assets/js/estudio3d.js`.

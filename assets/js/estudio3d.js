@@ -288,7 +288,7 @@ const cargadorGLB = new GLTFLoader();
 cargadorGLB.setMeshoptDecoder(MeshoptDecoder);
 function modelo(archivo, t, { pos = [0, 0, 0], rot = [0, 0, 0], escala = 1, padre, alListo } = {}) {
   const raiz = new THREE.Group();
-  raiz.position.set(...pos); raiz.rotation.set(...rot); raiz.scale.setScalar(escala);
+  raiz.position.set(...pos); raiz.rotation.set(...rot); if (Array.isArray(escala)) raiz.scale.set(...escala); else raiz.scale.setScalar(escala);
   (padre || t.grupo).add(raiz);
   cargadas.push(new Promise(listo => cargadorGLB.load(`modelos/${archivo}.glb`, gltf => {
     gltf.scene.traverse(o => {
@@ -296,6 +296,8 @@ function modelo(archivo, t, { pos = [0, 0, 0], rot = [0, 0, 0], escala = 1, padr
       o.castShadow = o.receiveShadow = true;
       [].concat(o.material).forEach(m => {
         if (/acr[ií]lico|cristal/i.test(m.name)) { m.opacity = /acr/i.test(m.name) ? 0.28 : 1; m.roughness = 0.08; }
+        if (/vidrio/i.test(m.name)) { m.opacity = 0.12; m.roughness = 0.05; o.castShadow = false; }
+        if (/opal/i.test(m.name)) { m.emissive = new THREE.Color(/ámbar|ambar/i.test(m.name) ? 0xff8a3a : 0xffffff); m.emissiveIntensity = /ámbar|ambar/i.test(m.name) ? 2.0 : 1.4; o.castShadow = false; }
         m.transparent = true; m.userData.op0 = m.opacity;
         if (t.op !== undefined) m.opacity = m.userData.op0 * t.op;
       });
@@ -327,6 +329,26 @@ const nuevo = id => { const t = new Taller(id); talleres.set(id, t); escena.add(
 /* =====================================================
    SALA — hormigón, yeso, ladrillo pintado y acero
    ===================================================== */
+// Hormigón procedural sobre las piezas "Hormigón visto" de los modelos
+function hormigonar(e, color, escala = 1.6) {
+  const tx = texHormigon(color);
+  e.updateMatrixWorld(true);
+  buscar(e, n => /hormig/i.test(n)).forEach(m => {
+    uvCaja(m, escala);
+    [].concat(m.material).forEach(x => { if (/hormig/i.test(x.name)) { x.map = tx; x.color.set(0xffffff); x.roughness = 0.9; x.needsUpdate = true; } });
+  });
+}
+// Cables hasta el cielo desde los extremos de un modelo colgante
+function cables(raiz, grupo, fr = 0.12) {
+  raiz.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(raiz), w = b.max.x - b.min.x, d = b.max.z - b.min.z;
+  const largo = w >= d;
+  for (const f of [fr, 1 - fr]) {
+    const x = largo ? b.min.x + w * f : (b.min.x + b.max.x) / 2, z = largo ? (b.min.z + b.max.z) / 2 : b.min.z + d * f;
+    const a = grupo.worldToLocal(V(x, b.max.y - 0.01, z)), c = grupo.worldToLocal(V(x, 6, z));
+    grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, c]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
+  }
+}
 let globo;
 const sala = new Taller("sala");
 escena.add(sala.grupo);
@@ -346,6 +368,8 @@ escena.add(sala.grupo);
   // Ducto de ventilación
   s.pieza(cil(0.2, 0.2, 11.6, 28), GRIS, [-0.1, 3.05, -4.7], [0, 0, Math.PI / 2]);
   for (let x = -5; x <= 5; x += 1.4) s.pieza(cil(0.205, 0.205, 0.03, 28), CROMO, [x, 3.05, -4.7], [0, 0, Math.PI / 2]);
+  // Canalización roja contra el ladrillo
+  modelo("canalizacion", s, { pos: [-3.9, 2.3, -4.38] });
   // Muro izquierdo de yeso con ventanal de acero
   const X = -6.1, w0 = -4.3, w1 = -0.1, y0 = 0.8, y1 = 3.1;
   const yeso = { map: texYeso([2, 1]), color: 0xffffff };
@@ -353,17 +377,15 @@ escena.add(sala.grupo);
   s.pieza(caja(0.2, 3.4 - y1, 10.2), B, [X, (3.4 + y1) / 2, -0.1], [0, 0, 0], { sombra: false, matExtra: yeso });
   s.pieza(caja(0.2, y1 - y0, w0 + 5.2), B, [X, (y0 + y1) / 2, (-5.2 + w0) / 2], [0, 0, 0], { matExtra: yeso });
   s.pieza(caja(0.2, y1 - y0, 5.0 - w1), B, [X, (y0 + y1) / 2, (w1 + 5.0) / 2], [0, 0, 0], { matExtra: yeso });
-  const vm = 0.03;
-  for (let i = 0; i <= 8; i++) { const z = w0 + (w1 - w0) * i / 8; s.pieza(caja(0.07, y1 - y0, vm), N, [X, (y0 + y1) / 2, z]); }
-  for (let k = 0; k <= 6; k++) s.pieza(caja(0.07, vm, w1 - w0), N, [X, y0 + (y1 - y0) * k / 6, (w0 + w1) / 2]);
-  s.pieza(caja(0.3, 0.05, w1 - w0 + 0.1), B, [X + 0.12, y0 - 0.02, (w0 + w1) / 2], [0, 0, 0], { matExtra: { map: texHormigon("#bdb8b0"), color: 0xffffff } });
+  modelo("ventana", s, { pos: [X + 0.02, y0, (w0 + w1) / 2], rot: [0, Math.PI / 2, 0], escala: [(w1 - w0) / 2.94, (y1 - y0) / 2.2, 1] });
   // Columna de hormigón con la lámpara de globo sobre un bloque
   const col = new THREE.Group(); col.position.set(0.95, 0, -1.25); s.grupo.add(col);
-  s.pieza(caja(0.5, 3.4, 0.5), B, [0, 1.7, 0], [0, 0, 0], { padre: col, matExtra: { map: texHormigon("#c9c4bc", [0.5, 2]), color: 0xffffff } });
+  modelo("columna", s, { padre: col, escala: [1, 3.4 / 3.17, 1], alListo: e => hormigonar(e, "#c9c4bc", 1.2) });
   const bloque = s.pieza(caja(0.39, 0.19, 0.19), B, [0.12, 0.095, 0.38], [0, 0, 0], { padre: col, matExtra: { map: texHormigon("#a8a39b"), color: 0xffffff } });
   for (const dx of [-0.12, 0, 0.12]) s.pieza(caja(0.09, 0.192, 0.11), 0x3a3835, [0.12 + dx, 0.095, 0.38], [0, 0, 0], { padre: col, sombra: false });
-  s.pieza(new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.04, 0.05], [0.06, 0.09], [0.1, 0.12], [0.001, 0.12]].map(([a, b]) => new THREE.Vector2(a, b)), 32), CROMO, [0.12, 0.19, 0.38], [0, 0, 0], { padre: col });
-  globo = s.pieza(new THREE.SphereGeometry(0.13, 32, 20), NARANJA, [0.12, 0.42, 0.38], [0, 0, 0], { padre: col, sombra: false });
+  modelo("lampara-ambar", s, { padre: col, pos: [0.12, 0.19, 0.38], rot: [0, -0.6, 0], alListo: e => {
+    e.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => /opal/i.test(m.name))) globo = o; });
+  } });
   const luzGlobo = new THREE.PointLight(0xff8a3a, 2.4, 3.5, 2);
   luzGlobo.position.set(0.12, 0.45, 0.45); col.add(luzGlobo);
   s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(1.07, 0.3, -0.87), V(1.0, 0.6, -0.99), V(1.0, 1.6, -0.99)]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
@@ -377,17 +399,13 @@ escena.add(sala.grupo);
   };
   pila(1.6, -1.35, 34, 0.1); pila(1.62, -0.9, 14, -0.15); pila(1.92, -1.15, 20, 0.3);
   // Lámparas de papel colgando
-  for (const [x, y, z, r] of [[-2.1, 2.85, -0.6, 0.3], [0.2, 2.45, 1.25, 0.27]]) {
+  for (const [x, y, z, r] of [[0.2, 2.45, 1.25, 0.27]]) {
     s.pieza(new THREE.SphereGeometry(r, 32, 20), 0xf7f3ea, [x, y, z], [0, 0, 0], { sombra: false, matExtra: { emissive: 0xfff3df, emissiveIntensity: 0.35, roughness: 1 } });
     s.grupo.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(x, y + r, z), V(x, 6, z)]), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true })));
   }
-  // Alfombra persa
+  // Alfombra persa granate (modelo)
   const RX = 0.35, RZ = 1.15;
-  s.pieza(caja(3.3, 0.02, 2.45), B, [RX, 0.011, RZ], [0, 0, 0], { sombra: false, matExtra: { map: texPersa(), color: 0xffffff, roughness: 1 } });
-  for (let i = 0; i < 30; i++) {
-    const z = RZ - 1.18 + i * 0.081;
-    for (const x of [RX - 1.65, RX + 1.65]) s.pieza(caja(0.09, 0.006, 0.012), CREMA, [x + (x < RX ? -0.04 : 0.04), 0.004, z], [0, 0, 0], { sombra: false });
-  }
+  modelo("alfombra", s, { pos: [RX, 0.002, RZ], escala: 3.3 / 2.822 });
   // Planta en la esquina, junto a la ventana
   const p = new THREE.Group(); p.position.set(-5.55, 0, -4.55); s.grupo.add(p);
   s.pieza(cil(0.3, 0.24, 0.5, 32), 0x1d1c1b, [0, 0.25, 0], [0, 0, 0], { padre: p });
@@ -414,12 +432,11 @@ let aguja, volante;
   const g = t.grupo; g.position.set(-5.2, 0, -2.85);
   // Máquina industrial con su mesa (modelo Juki.blend)
   modelo("juki", t, { rot: [0, Math.PI / 2, 0] });
-  // Taburete
-  const tb = new THREE.Group(); tb.position.set(0.68, 0, 0.12); g.add(tb);
-  t.pieza(cil(0.17, 0.16, 0.06, 32), N, [0, 0.6, 0], [0, 0, 0], { padre: tb });
-  t.pieza(cil(0.022, 0.022, 0.56, 10), CROMO, [0, 0.31, 0], [0, 0, 0], { padre: tb });
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; t.pieza(tubo([[0, 0.25, 0], [Math.cos(a) * 0.2, 0.08, Math.sin(a) * 0.2], [Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24]], 0.01, 10), CROMO, [0, 0, 0], [0, 0, 0], { padre: tb }); }
-  t.pieza(new THREE.TorusGeometry(0.17, 0.008, 6, 32), CROMO, [0, 0.22, 0], [Math.PI / 2, 0, 0], { padre: tb });
+  // Silla de malla frente a la máquina
+  modelo("silla-malla", t, { pos: [0.72, 0, 0.12], rot: [0, -Math.PI / 2 + 0.15, 0] });
+  // Fluorescente doble colgado sobre la máquina
+  const fl = modelo("fluorescente", t, { pos: [0.1, 2.15, 0], rot: [0, Math.PI / 2, 0], alListo: () => cables(fl, sala.grupo, 0.2) });
+  fl.userData.colgante = true;
 }
 
 /* =====================================================
@@ -429,6 +446,8 @@ let aguja, volante;
   const t = nuevo("molderia");
   const g = t.grupo; g.position.set(-2.4, 0, -0.85);
   const mesaCorte = modelo("mesacorte", t);
+  const fl = modelo("fluorescente", t, { pos: [0, 2.2, 0], alListo: () => cables(fl, sala.grupo, 0.2) });
+  fl.userData.colgante = true;
   // Papel de patronaje
   t.pieza(caja(2.25, 0.004, 1.2), B, [0.02, 0.927, 0], [0, 0.015, 0], { sombra: false });
   const plano = (forma, x, z, giro, color = HUESO) => {
@@ -487,29 +506,12 @@ let aguja, volante;
    04 COLECCIONES — perchero y barra colgante (modelos)
    ===================================================== */
 const prendas = [];
-const chaquetas = [];
-const ALTO_CHAQUETA = 0.62;
 {
   const t = nuevo("colecciones");
   const g = t.grupo; g.position.set(-2.7, 0, -4.45);
   modelo("perchero", t);
-  modelo("barra", t, { pos: [1.6, 2.85 - 1.116 * 1.5, -0.1], escala: 1.5 });
-  // Chaquetas de VON en las perchas de la barra: cada una muestra la vista
-  // de su render 3D (frente, lados o espalda) según desde dónde se mire.
-  const perchasX = [-0.354, -0.051, 0.252];
-  (C.chaquetas3d || []).forEach((c, i) => {
-    const vistas = {};
-    for (const [k, src] of Object.entries(c.vistas)) { const tx = texturaColor(src); vistas[k] = tx; }
-    const mat = new THREE.MeshStandardMaterial({ map: vistas.frente, transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55 });
-    mat.userData.op0 = 1;
-    const plano = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    plano.castShadow = true; plano.receiveShadow = true;
-    plano.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: vistas.frente, alphaTest: 0.45 });
-    const percha = new THREE.Group();
-    percha.position.set(1.6 + 1.5 * perchasX[i], 2.85 - 1.116 * 1.5 + 1.5 * 0.33, -0.1);
-    g.add(percha); percha.add(plano);
-    chaquetas.push({ plano, percha, vistas, vista: "", fase: i * 1.3 });
-  });
+  // Perchero colgante con ropa (modelo Perchero textil)
+  const pt = modelo("perchero-textil", t, { pos: [1.6, 0.55, -0.1], alListo: () => cables(pt, sala.grupo, 0.03) });
 }
 
 /* =====================================================
@@ -587,19 +589,14 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
   t.pieza(cil(0.08, 0.09, 0.03), N, [0.85, 0.785, -0.28]);
   t.pieza(tubo([[0.85, 0.8, -0.28], [0.8, 1.25, -0.32], [0.55, 1.45, -0.2]], 0.01, 12), N, [0, 0, 0], [0, 0, 0], { trazo: false });
   t.pieza(cil(0.03, 0.11, 0.14, 20, 1), N, [0.52, 1.39, -0.18], [0.2, 0, 0.5], { casco: true });
-  // Silla de oficina
-  const s = new THREE.Group(); s.position.set(0.0, 0, 0.85); s.rotation.y = 0.25; g.add(s);
-  t.pieza(redonda(0.5, 0.08, 0.48, 0.04), N, [0, 0.48, 0], [0, 0, 0], { padre: s });
-  t.pieza(redonda(0.48, 0.5, 0.06, 0.04), N, [0, 0.82, 0.24], [-0.12, 0, 0], { padre: s });
-  t.pieza(cil(0.025, 0.025, 0.36, 10), GRIS, [0, 0.27, 0], [0, 0, 0], { padre: s });
-  for (let i = 0; i < 5; i++) {
-    const a = i * Math.PI * 2 / 5;
-    t.pieza(caja(0.32, 0.03, 0.04), GRIS, [Math.cos(a) * 0.15, 0.06, Math.sin(a) * 0.15], [0, -a, 0], { padre: s });
-    t.pieza(cil(0.025, 0.025, 0.03, 10), N, [Math.cos(a) * 0.3, 0.025, Math.sin(a) * 0.3], [Math.PI / 2, 0, a], { padre: s, trazo: false });
-  }
+  // Silla continua cromada
+  modelo("silla-continua", t, { pos: [0.05, 0, 0.72], rot: [0, Math.PI + 0.2, 0] });
+  // Panel de hormigón contra el muro y repisa con publicaciones
+  modelo("panel-hormigon", t, { pos: [0, 0, -0.447], alListo: e => hormigonar(e, "#b7b2aa", 1.4) });
+  modelo("repisa", t, { pos: [-0.5, 1.32, -0.3] });
   // Póster en la pared
-  t.pieza(new THREE.PlaneGeometry(0.6, 0.84), B, [0.45, 2.05, -0.488], [0, 0, 0], { material: t.mat(B, { map: texturaGris("imagenes/trabajos/umbra/graficas/01.jpg", 300, 420) }) });
-  t.pieza(caja(0.64, 0.88, 0.015), N, [0.45, 2.05, -0.5]);
+  t.pieza(new THREE.PlaneGeometry(0.6, 0.84), B, [0.62, 2.1, -0.356], [0, 0, 0], { material: t.mat(B, { map: texturaGris("imagenes/trabajos/umbra/graficas/01.jpg", 300, 420) }) });
+  t.pieza(caja(0.64, 0.88, 0.015), N, [0.62, 2.1, -0.367]);
 }
 
 /* =====================================================
@@ -620,8 +617,10 @@ let pantallaTex, pantallaFotos = [], pantallaI = 0;
   for (let i = 1; i <= 12; i++) { const a = i / 12 * Math.PI / 2; perfil.push([0.1 + 0.6 - Math.cos(a) * 0.6, 0.62 - Math.sin(a) * 0.6 + 0.005]); }
   for (let i = 1; i <= 8; i++) perfil.push([0.7 + i * 0.16, 0.006]);
   t.pieza(cinta(perfil, -1.55, 1.55, true), B, [0, 0, 0], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, angulo: 50, sombra: false });
-  // Banqueta negra sobre el papel
-  t.pieza(cil(0.2, 0.2, 0.45, 28), N, [0.1, 0.225, 1.0], [0, 0, 0], { casco: true });
+  // Sofá bouclé sobre el papel, como set de la sesión
+  modelo("sofa-boucle", t, { pos: [0.1, 0, 1.3], rot: [0, 0, 0] });
+  // Globo de luz (linterna) apuntando al set
+  modelo("globo-estudio", t, { pos: [-2.0, 0, 2.35], rot: [0, 2.05, 0] });
   // Ventana de luz (softbox)
   const sb = new THREE.Group(); sb.position.set(2.35, 0, 1.75); sb.rotation.y = 1.23; g.add(sb);
   for (let i = 0; i < 3; i++) { const a = i * 2.1; t.pieza(tubo([[0, 0.55, 0], [Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35]], 0.01, 4), N, [0, 0, 0], [0, 0, 0], { padre: sb, trazo: false }); }
@@ -671,9 +670,15 @@ let disco; const platos = [];
   t.pieza(new THREE.TorusGeometry(0.09, 0.012, 8, 24, Math.PI), N, [0, ARRIBA + 0.02, -0.02], [-Math.PI / 2, 0, 0.3]);
   for (const s of [-1, 1]) t.pieza(cil(0.045, 0.045, 0.035, 18), N, [s * 0.09 * Math.cos(0.3), ARRIBA + 0.018, -0.02 + s * 0.09 * Math.sin(0.3)]);
   // Vinilos con sus portadas, abiertos en abanico
-  tapa("estudio/tapa2.jpg", [0.01, ARRIBA + 0.004, 0.16], [0, 0.18, 0]);
-  tapa("estudio/tapa1.jpg", [-0.01, ARRIBA + 0.01, 0.2], [0, -0.1, 0]);
-  tapa("estudio/tapa0.jpg", [0.02, ARRIBA + 0.016, 0.24], [0, 0.06, 0]);
+  modelo("lp-rojo", t, { pos: [0.0, ARRIBA + 0.001, 0.2], rot: [0, Math.PI / 2 + 0.2, 0] });
+  modelo("lp-mood", t, { pos: [0.02, ARRIBA + 0.007, 0.22], rot: [0, Math.PI / 2 - 0.12, 0] });
+  // Más LPs en el piso, junto al cajón
+  modelo("lp-oliva", t, { pos: [0.55, 0.004, 1.05], rot: [0, 0.5, 0] });
+  modelo("lp-wave", t, { pos: [0.6, 0.009, 1.12], rot: [0, 0.1, 0] });
+  modelo("lp-cinta", t, { pos: [0.5, 0.014, 1.0], rot: [0, -0.35, 0] });
+  // Afiche de LNGSHOT apoyado contra el cajón de vinilos
+  const af = new THREE.Group(); af.position.set(0.92, 0, 0.62); af.rotation.y = Math.PI / 2 + 0.2; g.add(af);
+  modelo("afiche-lngshot", t, { padre: af, rot: [-0.16, 0, 0], pos: [0, 0, 0.06] });
   // Libros apilados con portadas
   const libro = (src, y, alto, giro, dx, w = 0.28, l = 0.36) => {
     const m = t.mat(0xefebe3), cara = t.mat(B, { map: texturaColor(src), roughness: 0.75 });
@@ -730,6 +735,17 @@ let disco; const platos = [];
   t.pieza(cil(0.18, 0.2, 0.06, 28), CROMO, [0.95, 0.03, -1.3], [0, 0, 0], { casco: true });
   t.pieza(tubo([[0.95, 0.05, -1.3], [1.0, 1.4, -1.15], [0.7, 2.1, -0.65], [0.05, 2.05, -0.2], [-0.25, 1.78, -0.05]], 0.014, 60), CROMO, [0, 0, 0], [0, 0, 0], { trazo: false });
   t.pieza(new THREE.SphereGeometry(0.2, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), CROMO, [-0.28, 1.72, -0.05], [0, 0, 0], { matExtra: { side: THREE.DoubleSide }, casco: true });
+  // Mesa de aluminio con bandeja frente al sofá
+  modelo("mesa-aluminio", t, { pos: [-1.05, 0, 0.05], rot: [0, Math.PI / 2, 0] });
+  modelo("bandeja", t, { pos: [-1.0, 0.305, 0.2], rot: [0, 0.3, 0] });
+  // Afiches de cine apoyados en una barra de acero
+  const rielW = V(3.65, 0, 0.35);
+  const riel = new THREE.Group(); riel.position.copy(g.worldToLocal(rielW.clone())); riel.rotation.y = -2.25 - 0.12; g.add(riel);
+  t.pieza(cil(0.012, 0.012, 2.6, 8), N, [0, 0.6, -0.09], [0, 0, Math.PI / 2], { padre: riel });
+  for (const x of [-1.25, 1.25]) { t.pieza(cil(0.012, 0.012, 0.6, 8), N, [x, 0.3, -0.09], [0, 0, 0], { padre: riel }); t.pieza(caja(0.06, 0.01, 0.25), N, [x, 0.005, -0.09], [0, 0, 0], { padre: riel }); }
+  ["afiche-train-dreams", "afiche-nosferatu", "afiche-once-we-were-us", "afiche-perfect-days"].forEach((a, i) => {
+    modelo(a, t, { padre: riel, pos: [-0.93 + i * 0.62, 0, 0.04], rot: [-0.17, (i - 1.5) * 0.03, 0] });
+  });
   // Rollo de película en el piso
   t.pieza(cil(0.17, 0.17, 0.03, 32), N, [-0.85, 0.015, 1.3]);
   for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; t.pieza(cil(0.035, 0.035, 0.032, 12), B, [-0.85 + Math.cos(a) * 0.09, 0.016, 1.3 + Math.sin(a) * 0.09], [0, 0, 0], { trazo: false }); }
@@ -794,7 +810,14 @@ const info = id => {
 const anclas = {};
 function calcularAnclas() {
 for (const [id, t] of talleres) {
-  const box = new THREE.Box3().setFromObject(t.grupo);
+  // Las piezas colgantes (fluorescentes, perchero de cielo) no suben la etiqueta
+  const box = new THREE.Box3();
+  t.grupo.updateMatrixWorld(true);
+  t.grupo.traverse(o => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (p.userData.colgante) return;
+    box.expandByObject(o);
+  });
   const centro = box.getCenter(new THREE.Vector3());
   const z = ZONAS[id];
   centro.y = Math.min(z.alto, box.max.y);
@@ -940,28 +963,6 @@ function pintarPantalla() {
 
 /* Chaquetas: giran hacia la cámara y cambian de vista según el ángulo */
 const _p = new THREE.Vector3();
-function actualizarChaquetas(t) {
-  for (const c of chaquetas) {
-    c.percha.getWorldPosition(_p);
-    const ang = Math.atan2(camara.position.x - _p.x, camara.position.z - _p.z);
-    let rel = ang - Math.PI / 2;
-    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-    const a = Math.abs(rel);
-    const vista = a < Math.PI / 4 ? "frente" : a > 3 * Math.PI / 4 ? "espalda" : rel < 0 ? "derecha" : "izquierda";
-    if (vista !== c.vista && c.vistas[vista].image) {
-      c.vista = vista;
-      const tx = c.vistas[vista], im = tx.image;
-      c.plano.material.map = tx; c.plano.material.needsUpdate = true;
-      c.plano.customDepthMaterial.map = tx; c.plano.customDepthMaterial.needsUpdate = true;
-      const ancho = ALTO_CHAQUETA * im.width / im.height;
-      c.plano.scale.set(ancho, ALTO_CHAQUETA, 1);
-      c.plano.position.y = -ALTO_CHAQUETA / 2 + 0.02;
-    }
-    // La chaqueta mira hacia la cámara (giro solo en el eje vertical) y se mece
-    c.percha.rotation.y = ang - (c.percha.parent ? c.percha.parent.rotation.y : 0);
-    c.plano.rotation.z = reducir ? 0 : Math.sin(t * 1.2 + c.fase) * 0.015;
-  }
-}
 
 /* Bucle */
 const reloj = new THREE.Clock();
@@ -1015,7 +1016,6 @@ function cuadro() {
     m.style.transform = `translate(${x}px, ${(-proyectar.y * 0.5 + 0.5) * h}px)`;
     m.classList.toggle("oculta", oculto);
   }
-  actualizarChaquetas(t);
   renderer.render(escena, camara);
 }
 
