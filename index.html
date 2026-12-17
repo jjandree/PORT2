@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Javier Andree — Estudio</title>
+<meta name="description" content="Portafolio de Javier Andree, diseñador de vestuario y director creativo en Chile. Confección, moldería, diseño de prendas, dirección creativa, gráfica y video.">
+<meta property="og:title" content="Javier Andree — Estudio">
+<meta property="og:description" content="Diseñador de vestuario y director creativo. Fundador de VON — Victims of Nostalgia.">
+<meta property="og:image" content="estudio/escena.jpg">
+<link rel="preload" as="image" href="estudio/escena.jpg">
+<link rel="stylesheet" href="assets/css/estilos.css">
+</head>
+<body class="pagina-estudio">
+
+<header class="firma" id="firma">
+  <p class="firma-nombre"><span data-c="nombre"></span></p>
+  <p class="firma-titulo"><span data-c="titulo"></span> · <span data-c="ciudad"></span></p>
+  <p class="firma-texto" data-c="presentacion"></p>
+  <p class="firma-sello" data-c="sello"></p>
+  <div class="firma-acciones">
+    <button class="boton" data-abrir="todos">Ver proyectos</button>
+    <button class="boton boton-linea" data-abrir="sobre-mi">Sobre mí y contacto</button>
+  </div>
+  <button class="firma-plegar" aria-label="Plegar presentación" aria-expanded="true"><span></span></button>
+</header>
+
+<button class="indice-boton" aria-haspopup="true" aria-expanded="false" aria-controls="indice">
+  <span>Índice</span><i></i>
+</button>
+<nav class="indice" id="indice" aria-label="Apartados del estudio" hidden></nav>
+
+<main class="visor" id="visor" aria-label="Estudio de Javier Andree. Cada objeto abre un apartado.">
+  <div class="escena" id="escena">
+    <img class="escena-foto" src="estudio/escena.jpg" alt="Estudio de hormigón visto desde arriba: Javier cosiendo en una máquina industrial, un perchero de chaquetas negras, maniquíes, un escritorio, un set de fotografía, una mesa de moldes, una consola con tocadiscos y libros, y un sillón de cuero." draggable="false">
+    <div class="velo" aria-hidden="true"></div>
+    <div class="objetos" id="objetos"></div>
+  </div>
+</main>
+
+<p class="pista" id="pista">Arrastra para recorrer el estudio</p>
+
+<aside class="panel" id="panel" aria-hidden="true" aria-labelledby="panel-titulo" tabindex="-1">
+  <button class="panel-cerrar" aria-label="Cerrar">Cerrar <span aria-hidden="true">×</span></button>
+  <div class="panel-cuerpo" id="panel-cuerpo"></div>
+</aside>
+
+<script src="assets/js/contenido.js"></script>
+<script src="assets/js/estudio.js"></script>
+</body>
+</html>
