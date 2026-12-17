@@ -4,18 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Javier Andree — Estudio</title>
-<meta name="description" content="Portafolio de Javier Andree, diseñador de vestuario y director creativo en Chile. Confección, moldería, diseño de prendas, dirección creativa, gráfica y video.">
+<meta name="description" content="Portafolio de Javier Andree, diseñador de vestuario y director creativo en Chile. Un estudio en 3D: confección, moldería, diseño de prendas, colecciones, dirección creativa, gráfica y video.">
 <meta property="og:title" content="Javier Andree — Estudio">
 <meta property="og:description" content="Diseñador de vestuario y director creativo. Fundador de VON — Victims of Nostalgia.">
-<meta property="og:image" content="estudio/escena.jpg">
-<link rel="preload" as="image" href="estudio/escena.jpg">
 <link rel="stylesheet" href="assets/css/estilos.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
 </head>
 <body class="pagina-estudio">
 
+<div class="carga" aria-hidden="true"><p><span>Armando el estudio</span><i></i></p></div>
+
+<canvas id="lienzo" aria-hidden="true"></canvas>
+<div class="marcas" id="marcas"></div>
+
 <header class="firma" id="firma">
-  <p class="firma-nombre"><span data-c="nombre"></span></p>
-  <p class="firma-titulo"><span data-c="titulo"></span> · <span data-c="ciudad"></span></p>
+  <h1 class="firma-nombre" data-c="nombre"></h1>
+  <p class="firma-titulo"><span data-c="titulo"></span> — <span data-c="ciudad"></span></p>
   <p class="firma-texto" data-c="presentacion"></p>
   <p class="firma-sello" data-c="sello"></p>
   <div class="firma-acciones">
@@ -25,27 +31,24 @@
   <button class="firma-plegar" aria-label="Plegar presentación" aria-expanded="true"><span></span></button>
 </header>
 
-<button class="indice-boton" aria-haspopup="true" aria-expanded="false" aria-controls="indice">
-  <span>Índice</span><i></i>
-</button>
+<button class="indice-boton" aria-haspopup="true" aria-expanded="false" aria-controls="indice"><span>Índice</span><i></i></button>
 <nav class="indice" id="indice" aria-label="Apartados del estudio" hidden></nav>
 
-<main class="visor" id="visor" aria-label="Estudio de Javier Andree. Cada objeto abre un apartado.">
-  <div class="escena" id="escena">
-    <img class="escena-foto" src="estudio/escena.jpg" alt="Estudio de hormigón visto desde arriba: Javier cosiendo en una máquina industrial, un perchero de chaquetas negras, maniquíes, un escritorio, un set de fotografía, una mesa de moldes, una consola con tocadiscos y libros, y un sillón de cuero." draggable="false">
-    <div class="velo" aria-hidden="true"></div>
-    <div class="objetos" id="objetos"></div>
-  </div>
-</main>
-
-<p class="pista" id="pista">Arrastra para recorrer el estudio</p>
+<div class="ayuda" id="ayuda">
+  <span class="solo-raton">Arrastra para girar · Rueda para acercar · Clic en un objeto</span>
+  <span class="solo-tactil">Desliza para girar · Toca un objeto</span>
+</div>
+<button class="volver-general" id="volver-general">← Vista general</button>
 
 <aside class="panel" id="panel" aria-hidden="true" aria-labelledby="panel-titulo" tabindex="-1">
   <button class="panel-cerrar" aria-label="Cerrar">Cerrar <span aria-hidden="true">×</span></button>
   <div class="panel-cuerpo" id="panel-cuerpo"></div>
 </aside>
 
+<noscript><p class="sin-js">Este portafolio necesita JavaScript. <a href="proyecto.html">Ver proyectos</a></p></noscript>
+
 <script src="assets/js/contenido.js"></script>
-<script src="assets/js/estudio.js"></script>
+<script src="assets/js/interfaz.js"></script>
+<script type="module" src="assets/js/estudio3d.js"></script>
 </body>
 </html>

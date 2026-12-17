@@ -61,14 +61,11 @@ window.CONTENIDO = {
 
   /* ----------------------------------------------------------
      ZONAS DEL ESTUDIO
-     rect: [x, y, ancho, alto] en píxeles de la foto base (1983 × 793)
-     etiqueta: [x, y] donde cuelga la etiqueta
      piezas: qué muestra cada proyecto EN ESTA disciplina
      ---------------------------------------------------------- */
   zonas: [
     {
-      id: "confeccion", n: "01", objeto: "Máquina Juki DDL-8700", titulo: "Confección",
-      rect: [439, 12, 263, 309], etiqueta: [548, 292],
+      id: "confeccion", n: "01", objeto: "Máquina de coser industrial", titulo: "Confección",
       intro: "Llevo cada diseño a una prenda real: confección industrial, prototipos, terminaciones y correcciones de calce.",
       capacidades: ["Confección en maquinaria industrial", "Prototipado y pruebas de calce", "Terminaciones", "Upcycling y experimentación textil"],
       piezas: [
@@ -80,7 +77,6 @@ window.CONTENIDO = {
     },
     {
       id: "molderia", n: "02", objeto: "Mesa de corte y moldes", titulo: "Moldería",
-      rect: [409, 359, 298, 286], etiqueta: [560, 368],
       intro: "Del cuerpo al plano: patronaje, escalado y tizadas pensadas para aprovechar todo el textil.",
       capacidades: ["Patronaje y escalado", "Tizadas y optimización de tela", "Metodología zero waste", "Ajustes de patrón tras cada prueba"],
       piezas: [
@@ -91,7 +87,6 @@ window.CONTENIDO = {
     },
     {
       id: "diseno", n: "03", objeto: "Maniquíes", titulo: "Diseño de prendas",
-      rect: [999, 23, 146, 129], etiqueta: [1072, 150],
       intro: "Investigación, concepto, siluetas y materiales. Diseño desde el volumen y la textura.",
       capacidades: ["Investigación y referentes", "Desarrollo conceptual", "Figurines y diseño técnico", "Siluetas, volúmenes y materiales"],
       piezas: [
@@ -102,7 +97,6 @@ window.CONTENIDO = {
     },
     {
       id: "colecciones", n: "04", objeto: "Perchero", titulo: "Colecciones",
-      rect: [716, 16, 280, 187], etiqueta: [858, 206],
       intro: "Colecciones y drops completos, de la idea a la prenda terminada.",
       capacidades: ["Desarrollo de colección", "Coherencia de línea", "Producción bajo pedido", "Colaboraciones entre marcas"],
       piezas: [
@@ -113,8 +107,7 @@ window.CONTENIDO = {
       ]
     },
     {
-      id: "direccion", n: "05", objeto: "Sinfín y Fujifilm X100VI", titulo: "Dirección creativa y video",
-      rect: [1226, 235, 355, 240], etiqueta: [1404, 478],
+      id: "direccion", n: "05", objeto: "Set de fotografía", titulo: "Dirección creativa y video",
       intro: "Construyo el universo de cada proyecto: cómo se ve, cómo se cuenta y cómo se mueve.",
       capacidades: ["Conceptos y moodboards", "Dirección de arte en sesiones", "Narrativa visual", "Edición de fashion films"],
       piezas: [
@@ -126,7 +119,6 @@ window.CONTENIDO = {
     },
     {
       id: "grafica", n: "06", objeto: "Escritorio", titulo: "Gráfica y web",
-      rect: [1158, 13, 358, 174], etiqueta: [1300, 190],
       intro: "Piezas gráficas, contenido para redes y la web de mi marca.",
       capacidades: ["Gráficas de campaña", "Composición tipográfica", "Contenido para redes", "Web y comercio electrónico"],
       piezas: [
@@ -136,16 +128,13 @@ window.CONTENIDO = {
       ]
     },
     {
-      id: "biblioteca", n: "07", objeto: "Tocadiscos y libros", titulo: "Música, libros y artistas",
-      rect: [770, 609, 369, 140], etiqueta: [955, 752], intereses: "Música"
+      id: "biblioteca", n: "07", objeto: "Tocadiscos y libros", titulo: "Música, libros y artistas", intereses: "Música"
     },
     {
-      id: "cine", n: "08", objeto: "Sillón", titulo: "Cine",
-      rect: [1200, 482, 340, 285], etiqueta: [1262, 742], intereses: "Cine"
+      id: "cine", n: "08", objeto: "Sillón", titulo: "Cine", intereses: "Cine"
     },
     {
-      id: "todos", n: "", objeto: "Alfombra", titulo: "Todos los proyectos",
-      rect: [758, 253, 419, 313], etiqueta: [967, 278], indice: true
+      id: "todos", n: "", objeto: "Tablero de proyectos", titulo: "Todos los proyectos", indice: true
     }
   ],
 
